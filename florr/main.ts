@@ -62,7 +62,6 @@ const self = {
   slotAngles: Array.from({ length: MAX_SLOTS }, () => Math.random() * TAU),
 };
 let running = false;
-let paused = false;
 let lastT = performance.now();
 let inputAcc = 0;
 let minimapAcc = 0;
@@ -140,7 +139,6 @@ sim.onEntGone = (e) => {
 // ---------------------------------------------------------------------------
 const readyBtn = document.getElementById('readybtn') as HTMLButtonElement;
 const gardenBtn = document.getElementById('map-garden') as HTMLButtonElement;
-const pauseScreen = document.getElementById('pausescreen')!;
 
 window.setTimeout(() => {
   ui.hideLoading();
@@ -183,29 +181,16 @@ gardenBtn.addEventListener('click', () => {
   ui.loadTalents();
 });
 
-function setPaused(on: boolean): void {
-  if (on && !running) return;
-  paused = on;
-  pauseScreen.classList.toggle('hidden', !on);
-  if (!on) lastT = performance.now();
+/** 原版没有暂停系统:ESC 打开设置窗,世界照常运行,只是玩家不再收到移动输入(花朵停下) */
+function settingsOpen(): boolean {
+  return !document.getElementById('settingsmodal')!.classList.contains('hidden');
 }
 function quitToMenu(): void {
-  paused = false;
   running = false;
-  pauseScreen.classList.add('hidden');
   document.getElementById('hud')!.classList.add('hidden');
   ui.hideSettings();
   enterMenu();
 }
-document.getElementById('pause-resume')?.addEventListener('click', () => setPaused(false));
-document.getElementById('pause-settings')?.addEventListener('click', () => {
-  pauseScreen.classList.add('hidden');
-  ui.openSettings();
-});
-document.getElementById('pause-quit')?.addEventListener('click', () => quitToMenu());
-document.getElementById('settingsclose')?.addEventListener('click', () => {
-  if (paused) pauseScreen.classList.remove('hidden');
-});
 
 function useTalent(kind: 'speed' | 'magnet' | 'heal'): void {
   sim.talent(kind);
@@ -229,16 +214,16 @@ function currentStance(): -1 | 0 | 1 {
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const craftOpen = !document.getElementById('craftmodal')!.classList.contains('hidden');
-    const settingsOpen = !document.getElementById('settingsmodal')!.classList.contains('hidden');
     const panelOpen =
       !document.getElementById('invmodal')!.classList.contains('hidden') ||
       !document.getElementById('talentmodal')!.classList.contains('hidden') ||
       !document.getElementById('bestmodal')!.classList.contains('hidden');
     (document.activeElement as HTMLElement | null)?.blur();
     if (craftOpen) { ui.closeCraft(); return; }
-    if (settingsOpen) { ui.hideSettings(); if (paused) pauseScreen.classList.remove('hidden'); return; }
+    if (settingsOpen()) { ui.hideSettings(); return; }
     if (panelOpen) { ui.closePanels(); return; }
-    if (running) setPaused(!paused);
+    // ESC = 设置(玩家俗称"暂停"),不冻结世界,只停自己的移动输入
+    if (running) ui.openSettings();
     return;
   }
   if (ui.isChatFocused()) return;
@@ -265,48 +250,50 @@ function frame(): void {
   lastT = now;
   if (!running) return;
 
-  if (!paused) sim.tick(dt);
+  // 世界永远运行:原版没有暂停,ESC 只是设置窗
+  sim.tick(dt);
   const s = sim.self;
   const selfEnt = sim.selfEnt();
   const chatFocused = ui.isChatFocused();
+  const settingsOn = settingsOpen();
 
-  if (!paused) {
-    inputAcc += dt;
-    if (inputAcc >= 0.05 && s && !s.dead && !chatFocused) {
-      inputAcc = 0;
+  inputAcc += dt;
+  if (inputAcc >= 0.05 && s && !s.dead && !chatFocused) {
+    inputAcc = 0;
+    if (settingsOn) {
+      // 设置窗打开时只把玩家输入归零:花朵停下,但怪物/弹丸/其他一切照常运行
+      sim.send({ t: 'in', x: 0, y: 0, expand: 0 });
+    } else {
       const [dx, dy] = input.vector(self.x, self.y, camera);
       sim.send({ t: 'in', x: dx, y: dy, expand: currentStance() });
     }
-    if (selfEnt) {
-      self.x = selfEnt.x;
-      self.y = selfEnt.y;
-      self.ang = selfEnt.ang ?? self.ang;
-      camera.follow(self.x, self.y, dt);
+  }
+  if (selfEnt) {
+    self.x = selfEnt.x;
+    self.y = selfEnt.y;
+    self.ang = selfEnt.ang ?? self.ang;
+    camera.follow(self.x, self.y, dt);
+  }
+  if (s && !s.dead) {
+    // 与 sim 同一套等分圆周:空槽不占位,花瓣始终均匀分布
+    const rot = rotationSpeed(s.slotList);
+    const phase = rot * sim.orbitPhase();
+    const active = s.slotList.map((slot, i) => ({ slot, i })).filter((x) => x.slot && !x.slot.broken);
+    for (let k = 0; k < active.length; k++) {
+      self.slotAngles[active[k].i] = ((k / active.length) * TAU + phase) % TAU;
     }
-    if (s && !s.dead) {
-      // 与 sim 同一套等分圆周:空槽不占位,花瓣始终均匀分布
-      const rot = rotationSpeed(s.slotList);
-      const phase = rot * sim.orbitPhase();
-      const active = s.slotList.map((slot, i) => ({ slot, i })).filter((x) => x.slot && !x.slot.broken);
-      for (let k = 0; k < active.length; k++) {
-        self.slotAngles[active[k].i] = ((k / active.length) * TAU + phase) % TAU;
-      }
-      // 方向箭头与姿态走同一条延迟队列:玩家看到的箭头不会比花瓣先动
-      self.ang = sim.appliedMoveAng;
-      self.hpPct = s.maxHp > 0 ? s.hp / s.maxHp : 0;
-      self.invuln = s.invuln > 0;
-      hitFx(s, now);
-    }
+    // 方向箭头与姿态走同一条延迟队列:玩家看到的箭头不会比花瓣先动
+    self.ang = sim.appliedMoveAng;
+    self.hpPct = s.maxHp > 0 ? s.hp / s.maxHp : 0;
+    self.invuln = s.invuln > 0;
+    hitFx(s, now);
   }
 
-  // 原版暂停:整个画面停在当前帧(湖浪/呼吸/花瓣旋转都停),只留弹窗
-  if (!paused) {
-    particles.update(dt);
-    renderer.draw(ctx, dpr, camera, sim, {
-      x: self.x, y: self.y, ang: self.ang,
-      hpPct: self.hpPct, invuln: self.invuln, slotAngles: self.slotAngles,
-    }, now / 1000, particles);
-  }
+  particles.update(dt);
+  renderer.draw(ctx, dpr, camera, sim, {
+    x: self.x, y: self.y, ang: self.ang,
+    hpPct: self.hpPct, invuln: self.invuln, slotAngles: self.slotAngles,
+  }, now / 1000, particles);
   ui.tickSlots();
 
   minimapAcc += dt;

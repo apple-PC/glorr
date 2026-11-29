@@ -262,17 +262,20 @@ html, body {
 .toast.fade { opacity: 0; transition: opacity 0.4s; }
 @keyframes toastin { from { transform: translateY(-8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 
-/* ============ 弹窗(合成/死亡) ============ */
+/* ============ 弹窗(合成/死亡):原版贴左侧,背景不变暗 ============ */
 #craftmodal, #deathscreen {
   position: fixed;
   inset: 0;
   z-index: 60;
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: rgba(8, 16, 10, 0.55);
-  backdrop-filter: blur(2px);
+  justify-content: flex-start;
+  padding: 16vh 0 0 8px;
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
 }
+#craftmodal > *, #deathscreen > * { pointer-events: auto; }
 .modalbox {
   width: 330px;
   max-width: calc(100vw - 40px);
@@ -490,17 +493,20 @@ html, body {
 .accserver a:hover { text-decoration: underline; }
 .accnote { font-size: 11px; color: #ffd9a0; max-width: 300px; text-align: center; line-height: 1.6; margin-top: 4px; }
 
-/* ============ 设置弹窗 ============ */
+/* ============ 设置弹窗:原版贴画布左上角,背景不变暗 ============ */
 #settingsmodal {
   position: fixed;
   inset: 0;
   z-index: 90;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(8, 16, 10, 0.55);
-  backdrop-filter: blur(2px);
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 8px;
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
 }
+#settingsmodal > * { pointer-events: auto; }
 .sgroup { font-size: 12px; font-weight: 800; color: rgba(255,255,255,0.5); margin: 4px 0 8px; letter-spacing: 1px; }
 #serverlist { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .srow-server {
@@ -997,17 +1003,20 @@ html, body {
   border-radius: 6px;
 }
 
-/* ---- 通用弹窗(florr 面板:高饱和底色 + 厚描边) ---- */
+/* ---- florr 面板:贴画布左侧偏下,背景保持正常游戏画面(原版无遮罩) ---- */
 .fmodal {
   position: fixed;
   inset: 0;
   z-index: 95;
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: rgba(6, 12, 8, 0.5);
-  backdrop-filter: blur(2px);
+  justify-content: flex-start;
+  padding: 16vh 0 0 8px;
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
 }
+.fmodal > * { pointer-events: auto; }
 .fpanel {
   background: #2e7f8c;
   border: 4px solid var(--ink);

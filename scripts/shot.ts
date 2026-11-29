@@ -129,10 +129,10 @@ async function main(): Promise<void> {
   await panelShot(`document.getElementById('talentbtn').click()`, `document.querySelector('[data-close="talentmodal"]').click()`, '/tmp/glorr_talents.png');
   await panelShot(`document.getElementById('craftbtn').click()`, `document.getElementById('craftclose').click()`, '/tmp/glorr_craft.png');
   await panelShot(`document.getElementById('hudsettingsbtn').click()`, `document.getElementById('settingsclose').click()`, '/tmp/glorr_settings.png');
-  // 暂停:背景保持游戏画面不变暗,只居中弹窗
+  // ESC = 左上角设置窗(玩家俗称"暂停"),背景不变暗、世界继续运行
   await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
   await new Promise((r) => setTimeout(r, 350));
-  await cdp.shot('/tmp/glorr_pause.png');
+  await cdp.shot('/tmp/glorr_settings_esc.png');
   await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
   await new Promise((r) => setTimeout(r, 200));
   // 隐藏 HUD 看纯地图
@@ -188,7 +188,7 @@ async function main(): Promise<void> {
   })()`);
   await new Promise((r) => setTimeout(r, 500));
   await cdp.shot('/tmp/glorr_sizes.png');
-  console.log('截图已保存: /tmp/glorr_full.png , /tmp/glorr_drops.png , /tmp/glorr_bag.png , /tmp/glorr_talents.png , /tmp/glorr_craft.png , /tmp/glorr_settings.png , /tmp/glorr_pause.png , /tmp/glorr_map.png , /tmp/glorr_lake.png , /tmp/glorr_world.png , /tmp/glorr_desert.png , /tmp/glorr_sizes.png');
+  console.log('截图已保存: /tmp/glorr_full.png , /tmp/glorr_drops.png , /tmp/glorr_bag.png , /tmp/glorr_talents.png , /tmp/glorr_craft.png , /tmp/glorr_settings.png , /tmp/glorr_settings_esc.png , /tmp/glorr_map.png , /tmp/glorr_lake.png , /tmp/glorr_world.png , /tmp/glorr_desert.png , /tmp/glorr_sizes.png');
   cdp.close();
   srv.close();
   chrome.kill('SIGKILL');

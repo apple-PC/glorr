@@ -350,45 +350,30 @@ async function main(): Promise<void> {
     await new Promise((r) => setTimeout(r, 700));
     await cdp.shot('/tmp/glorr-live.png');
 
-    // ESC 暂停 / 冻结 / 设置期间冻结 / 继续
+    // ESC = 设置窗(原版无暂停系统):世界继续跑,只有玩家输入归零
     const mobPosExpr = `(() => { const m=[...window.__glorr.ents.values()].find(e=>e.kind==='m'); return m?[Math.round(m.x*10)/10, Math.round(m.y*10)/10]:null; })()`;
     await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
-    const pausedOn = await waitFor(cdp, `!document.getElementById('pausescreen').classList.contains('hidden')`, 3000);
-    allOk = check('ESC 可暂停', pausedOn === true) && allOk;
+    const settingsOn = await waitFor(cdp, `!document.getElementById('settingsmodal').classList.contains('hidden')`, 3000);
+    allOk = check('ESC 打开设置窗', settingsOn === true) && allOk;
+    const legacyPause = await cdp.eval(`document.getElementById('pausescreen') === null`);
+    allOk = check('原版无独立暂停屏', legacyPause === true) && allOk;
 
-    // 原版暂停:背景保持原样,不清屏/不变暗/不模糊
-    const pauseStyle = (await cdp.eval(
-      `(() => { const s = getComputedStyle(document.getElementById('pausescreen')); return { bg: s.backgroundColor, blur: s.backdropFilter || s.webkitBackdropFilter || 'none' }; })()`,
-    )) as { bg: string; blur: string };
-    const bgClear = pauseStyle.bg === 'transparent' || /rgba\(0, 0, 0, 0\)/.test(pauseStyle.bg);
-    allOk = check('暂停背景不变暗/不模糊', bgClear && pauseStyle.blur === 'none', JSON.stringify(pauseStyle)) && allOk;
-
-    // 画面停帧:整张画布前后像素哈希一致
-    const frameExpr = `(() => { const c = document.getElementById('game'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 401) h = (Math.imul(h, 31) + d[i]) >>> 0; return h; })()`;
-    const frameBefore = await cdp.eval(frameExpr);
-    await new Promise((r) => setTimeout(r, 700));
-    const frameAfter = await cdp.eval(frameExpr);
-    allOk = check('暂停时画面完全静止', frameBefore === frameAfter, `${frameBefore} / ${frameAfter}`) && allOk;
+    // 设置窗贴画布左上,背景不变暗/不模糊
+    const st = (await cdp.eval(
+      `(() => { const el=document.getElementById('settingsmodal'); const s=getComputedStyle(el); const r=el.firstElementChild.getBoundingClientRect(); return { bg:s.backgroundColor, blur:s.backdropFilter||s.webkitBackdropFilter||'none', x:Math.round(r.left), y:Math.round(r.top) }; })()`,
+    )) as { bg: string; blur: string; x: number; y: number };
+    const bgClear = st.bg === 'transparent' || /rgba\(0, 0, 0, 0\)/.test(st.bg);
+    allOk = check('设置窗背景不变暗/不模糊', bgClear && st.blur === 'none', JSON.stringify(st)) && allOk;
+    allOk = check('设置窗贴画布左上角(非居中)', st.x < 40 && st.y < 40, `x=${st.x} y=${st.y}`) && allOk;
 
     const posBefore = await cdp.eval(mobPosExpr);
     await new Promise((r) => setTimeout(r, 700));
     const posAfter = await cdp.eval(mobPosExpr);
-    allOk = check('暂停时模拟冻结(怪物不动)', JSON.stringify(posBefore) === JSON.stringify(posAfter), JSON.stringify(posBefore)) && allOk;
+    allOk = check('设置打开时世界仍在运行(不冻结)', JSON.stringify(posBefore) !== JSON.stringify(posAfter), `${posBefore} → ${posAfter}`) && allOk;
 
-    await cdp.eval(`document.getElementById('pause-settings').click()`);
-    const settingsOpen = await cdp.eval(`!document.getElementById('settingsmodal').classList.contains('hidden')`);
-    allOk = check('暂停中可打开设置', settingsOpen === true) && allOk;
-    const posB2 = await cdp.eval(mobPosExpr);
-    await new Promise((r) => setTimeout(r, 700));
-    const posA2 = await cdp.eval(mobPosExpr);
-    allOk = check('设置打开时仍冻结', JSON.stringify(posB2) === JSON.stringify(posA2), JSON.stringify(posB2)) && allOk;
     await cdp.eval(`document.getElementById('settingsclose').click()`);
-    const backPause = await waitFor(cdp, `!document.getElementById('pausescreen').classList.contains('hidden')`, 2000);
-    allOk = check('关闭设置回到暂停', backPause === true) && allOk;
-
-    await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
-    const pausedOff = await waitFor(cdp, `document.getElementById('pausescreen').classList.contains('hidden')`, 3000);
-    allOk = check('ESC 可继续游戏', pausedOff === true) && allOk;
+    const settingsOff = await waitFor(cdp, `document.getElementById('settingsmodal').classList.contains('hidden')`, 2000);
+    allOk = check('关闭设置窗可继续游戏', settingsOff === true) && allOk;
 
     // 死亡不掉落:杀死玩家 → 重生后携带物数量不变
     const countExpr = `window.__glorr.self ? (window.__glorr.self.inv.length + window.__glorr.self.slotList.filter(Boolean).length) : -1`;
