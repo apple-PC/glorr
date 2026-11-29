@@ -125,6 +125,56 @@ export const PORTALS: Portal[] = (() => {
     .map(([x, y]) => ({ x, y }));
 })();
 
+// ---------- 生态分区(世界地图:花园四角的沙漠/海洋/下水道/工厂) ----------
+// 纯几何元数据:不新增第二套碰撞,只提供刷怪池与渲染着色。
+export interface Biome {
+  id: string;
+  name: string;
+  en: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** 该区代表生物(来自 catalog MOBS) */
+  species: string[];
+  /** 索引 = 稀有度,值 = 权重 */
+  rarityW: number[];
+  /** 底图色 / 描边色 */
+  ground: string;
+  line: string;
+}
+
+export const BIOMES: Biome[] = [
+  {
+    id: 'desert', name: '沙漠', en: 'Desert', x0: -3050, y0: -3050, x1: -1550, y1: -1450,
+    species: ['fire_ant', 'beetle', 'scorpion', 'cactus_mob', 'ladybug_desert', 'centipede_desert'],
+    rarityW: [8, 20, 30, 23, 13, 5, 1], ground: '#d9b87a', line: 'rgba(90,64,28,0.55)',
+  },
+  {
+    id: 'ocean', name: '海洋', en: 'Ocean', x0: 1550, y0: -3050, x1: 3050, y1: -1450,
+    species: ['crab', 'jellyfish', 'shell_mob', 'sponge_mob', 'bubble_mob', 'square_mob'],
+    rarityW: [10, 23, 29, 21, 11, 4, 2], ground: '#3e9fc0', line: 'rgba(18,72,96,0.5)',
+  },
+  {
+    id: 'sewers', name: '下水道', en: 'Sewers', x0: -3050, y0: 1450, x1: -1550, y1: 3050,
+    species: ['leech', 'fly', 'roach', 'garbage'],
+    rarityW: [12, 26, 30, 20, 9, 3], ground: '#5b6b4e', line: 'rgba(24,36,22,0.55)',
+  },
+  {
+    id: 'factory', name: '工厂', en: 'Factory', x0: 1550, y0: 1450, x1: 3050, y1: 3050,
+    species: ['crab_mecha', 'spider_mecha', 'wasp_mecha', 'barrel'],
+    rarityW: [6, 16, 28, 26, 16, 6, 2], ground: '#7d8790', line: 'rgba(30,36,42,0.55)',
+  },
+];
+
+/** 查询坐标所处生态区(花园中心/出生点返回 null) */
+export function biomeAt(x: number, y: number): Biome | null {
+  for (const b of BIOMES) {
+    if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return b;
+  }
+  return null;
+}
+
 // ---------- 分区刷怪(同心环:中心安全 → 外圈高危) ----------
 export interface GardenZone {
   id: string;

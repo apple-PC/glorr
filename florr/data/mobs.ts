@@ -2,7 +2,7 @@
 // 重写契约:新增生物 = 在 catalog.ts 加一行;行为靠 behavior/family 驱动,不写 id 分支。
 // src:'wiki' = 已按中文维基「模块:生物统计」校核;src:'est' = 占位默认,不是实测。
 import type { MobDef } from '@/sim/types';
-import { MOBS as CATALOG, AREA_BY_ID, type MobFamily } from '@/data/catalog';
+import { MOBS as CATALOG, AREA_BY_ID, MOB_TRAITS, type MobFamily } from '@/data/catalog';
 import { pickDropFor } from '@/data/areas';
 
 export interface MobDefX extends MobDef {
@@ -69,6 +69,7 @@ function build(row: (typeof CATALOG)[number]): MobDefX {
     xp: Math.round(base.xp * (row.boss ? 40 : 1) * scale),
     armor: base.armor,
     behavior: row.behavior,
+    traits: MOB_TRAITS[row.id] ?? [],
     aggro: base.aggro,
     color: base.color,
     drops: pickDropFor(row.id, row.area),

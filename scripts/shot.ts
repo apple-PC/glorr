@@ -123,6 +123,21 @@ async function main(): Promise<void> {
   if (typeof lakeUrl === 'string' && lakeUrl.startsWith('data:image')) {
     fs.writeFileSync('/tmp/glorr_lake.png', Buffer.from(lakeUrl.split(',')[1], 'base64'));
   }
+  // 世界地图总览(生态区色块/纹理是否清晰)
+  const worldUrl = (await cdp.eval(`(() => {
+    const src = window.__gardenCanvas; if (!src) return null;
+    const c = document.createElement('canvas'); c.width = 1200; c.height = 1200;
+    c.getContext('2d').drawImage(src, 0, 0, src.width, src.height, 0, 0, 1200, 1200);
+    return c.toDataURL('image/png');
+  })()`)) as string | null;
+  if (typeof worldUrl === 'string' && worldUrl.startsWith('data:image')) {
+    fs.writeFileSync('/tmp/glorr_world.png', Buffer.from(worldUrl.split(',')[1], 'base64'));
+  }
+  // 传送到沙漠区,检查实地游玩视角与区域名
+  await cdp.eval(`document.getElementById('hud').style.display=''; document.getElementById('minimap').style.display='';`);
+  await cdp.eval(`(() => { const s = window.__glorr; s.x = -2300; s.y = -2300; s.vx = s.vy = 0; return true; })()`);
+  await new Promise((r) => setTimeout(r, 1200));
+  await cdp.shot('/tmp/glorr_desert.png');
   // 体型分级对比:把 6 只被动怪排成不同稀有度,核对放大后的视觉表现
   await cdp.eval(`document.getElementById('hud').style.display=''; document.getElementById('minimap').style.display='';`);
   await cdp.eval(`(() => {
@@ -146,7 +161,7 @@ async function main(): Promise<void> {
   })()`);
   await new Promise((r) => setTimeout(r, 500));
   await cdp.shot('/tmp/glorr_sizes.png');
-  console.log('截图已保存: /tmp/glorr_full.png , /tmp/glorr_map.png , /tmp/glorr_lake.png , /tmp/glorr_sizes.png');
+  console.log('截图已保存: /tmp/glorr_full.png , /tmp/glorr_map.png , /tmp/glorr_lake.png , /tmp/glorr_world.png , /tmp/glorr_desert.png , /tmp/glorr_sizes.png');
   cdp.close();
   srv.close();
   chrome.kill('SIGKILL');

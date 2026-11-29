@@ -1,6 +1,6 @@
 // glorr 世界渲染:背景 / 实体 / 粒子 / 浮动文字
 import { DROP_DESPAWN, RARITY_COLORS } from '@/data/rules';
-import { GARDEN_HALF, LAKE } from '@/sim/geometry';
+import { BIOMES, GARDEN_HALF, LAKE } from '@/sim/geometry';
 import { getGardenCanvas } from '@/view/garden';
 import { MOBS } from '@/data/mobs';
 import { getPetal, orbitRadius, rotationSpeed } from '@/data/petals';
@@ -142,6 +142,10 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const l of labels) ctx.fillText(l.t, 0, -l.r);
+    ctx.font = '700 72px system-ui, sans-serif';
+    for (const b of BIOMES) {
+      ctx.fillText(b.name, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+    }
     ctx.restore();
   }
 
@@ -301,7 +305,7 @@ export class Renderer {
     ang: number,
     name: string,
     hpPct: number,
-    slotList: ({ id: string; rarity: number; hpPct?: number; cdPct?: number } | null)[],
+    slotList: ({ id: string; rarity: number; hpPct?: number; cdPct?: number; broken?: boolean } | null)[],
     time: number,
     isSelf: boolean,
     invulnFlag: number,
@@ -315,17 +319,25 @@ export class Renderer {
       if (!s) continue;
       const def = getPetal(s.id);
       const angle = selfAngles ? selfAngles[i] : i * (TAU / Math.max(1, slotList.length)) + rot * time;
-      // 远程花瓣装填动画:装填时缩回花心
+      // 装填 / 破碎再生动画:缩回花心 → 冷却结束重新长出
+      // 原版所有花瓣都有回收动画,远程只是更明显(有明确装填时间)
+      const cd = s.cdPct ?? 0;
       let radius = orbit;
-      if (def.kind === 'ranged' && def.reload > 0) {
-        const deployT = 1 - (s.cdPct ?? 0);
-        const scale = smoothstep((deployT - 0.72) / 0.28);
-        radius = orbit * (0.22 + 0.78 * scale);
+      let size = 12;
+      let alpha = (s.hpPct ?? 1) < 0.35 ? 0.55 + (s.hpPct ?? 1) : 1;
+      if (s.broken) {
+        radius = orbit * 0.12;
+        size = 7;
+        alpha = 0.28;
+      } else if (cd > 0.001 && (def.kind === 'ranged' || def.reload > 0)) {
+        const grow = smoothstep(((1 - cd) - 0.62) / 0.38);
+        radius = orbit * (0.2 + 0.8 * grow);
+        size = 12 * (0.62 + 0.38 * grow);
+        alpha *= 0.5 + 0.5 * grow;
       }
       const px = x + Math.cos(angle) * radius;
       const py = y + Math.sin(angle) * radius;
-      const alpha = (s.hpPct ?? 1) < 0.35 ? 0.55 + (s.hpPct ?? 1) : 1;
-      drawPetal(ctx, s.id, px, py, 12, angle, s.rarity, alpha);
+      drawPetal(ctx, s.id, px, py, size, angle, s.rarity, alpha);
     }
     drawFlower(ctx, x, y, 22, ang, {
       invuln: invulnFlag > 0,

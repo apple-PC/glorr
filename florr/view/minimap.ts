@@ -1,5 +1,5 @@
 // glorr 小地图(程序化花园)
-import { GARDEN_HALF, PORTALS } from '@/sim/geometry';
+import { BIOMES, GARDEN_HALF, PORTALS } from '@/sim/geometry';
 import { getGardenCanvas } from '@/view/garden';
 import { TAU } from '@/sim/math';
 import type { GameConn } from '@/sim/conn';
@@ -25,6 +25,22 @@ export function drawMinimap(canvas: HTMLCanvasElement, net: GameConn, _mapRadius
   const scale = (size - inset * 2) / (GARDEN_HALF * 2);
   const cx = size / 2;
   const cy = size / 2;
+
+  // 生态区色块(与底图同坐标,小尺寸下靠色块辨识)
+  for (const b of BIOMES) {
+    const bx = cx + b.x0 * scale;
+    const by = cy + b.y0 * scale;
+    const bw = (b.x1 - b.x0) * scale;
+    const bh = (b.y1 - b.y0) * scale;
+    c.globalAlpha = 0.35;
+    c.fillStyle = b.ground;
+    c.fillRect(bx, by, bw, bh);
+    c.globalAlpha = 0.75;
+    c.strokeStyle = b.ground;
+    c.lineWidth = 1;
+    c.strokeRect(bx, by, bw, bh);
+    c.globalAlpha = 1;
+  }
 
   // 传送门
   c.fillStyle = '#7ee07e';

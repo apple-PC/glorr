@@ -2,9 +2,10 @@
 // 重写契约:本文件不含任何玩法规则;规则一律在 sim/ 与 data/。
 import { INPUT_LATENCY, MAX_SLOTS, PLAYER, mobRadius, rarityName } from '@/data/rules';
 import { MOBS } from '@/data/mobs';
+import { MOB_TRAITS } from '@/data/catalog';
 import { getPetal, orbitRadius, rotationSpeed } from '@/data/petals';
 import { TAU } from '@/sim/math';
-import { BOULDERS, LAKE, PLAYER_SPAWN, blocked } from '@/sim/geometry';
+import { BIOMES, BOULDERS, LAKE, PLAYER_SPAWN, biomeAt, blocked } from '@/sim/geometry';
 import { getGardenCanvas } from '@/view/garden';
 import { Camera } from '@/view/camera';
 import { Input } from '@/input';
@@ -307,7 +308,7 @@ function frame(): void {
     ui.drawMinimapFrame();
     // 右下延迟面板显示等效 RTT(含轻微抖动),与注入的输入延迟一致
     ui.setLatency(Math.round(sim.latency + (Math.random() * 40 - 20)));
-    ui.setZoneText('Garden');
+    ui.setZoneText(biomeAt(self.x, self.y)?.name ?? 'Garden');
   }
   listAcc += dt;
   if (listAcc >= 0.5) { listAcc = 0; ui.updatePlayerList(); }
@@ -365,6 +366,9 @@ g.__map = {
   blockedSpawn: blocked(PLAYER_SPAWN[0], PLAYER_SPAWN[1], 26),
   inputLatency: INPUT_LATENCY,
   sizeCurve: [0, 1, 2, 3, 4].map((r) => mobRadius(30, r)),
+  biomes: BIOMES.map((b) => ({ id: b.id, name: b.name, species: b.species.length })),
+  spawnBiome: biomeAt(PLAYER_SPAWN[0], PLAYER_SPAWN[1])?.id ?? 'garden',
+  traitCoverage: Object.keys(MOB_TRAITS).length,
 };
 g.__gardenCanvas = getGardenCanvas();
 import { CONTENT_STATS } from '@/data/areas';

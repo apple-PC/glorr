@@ -266,6 +266,29 @@ export const MOBS: MobRow[] = MRAW.map(([id, en, zh, family, area, behavior, bos
 }));
 export const MOB_BY_ID = new Map(MOBS.map((m) => [m.id, m]));
 
+// 生物行为特性表(与全量清单分离,新增特性只加一行数据)
+export type MobTrait = 'charge' | 'summon' | 'split' | 'regen' | 'poison' | 'kite';
+export const MOB_TRAITS: Record<string, MobTrait[]> = {
+  soldier_ant: ['charge'],
+  queen_ant: ['summon'],
+  queen_fire_ant: ['summon', 'charge'],
+  fire_ant: ['charge'],
+  scorpion: ['charge', 'poison'],
+  sandstorm: ['charge'],
+  digger: ['charge'],
+  mantis: ['charge'],
+  centipede_desert: ['charge'],
+  wasp: ['kite'],
+  wasp_hel: ['kite'],
+  hornet: ['kite'],
+  jellyfish: ['split', 'poison'],
+  bubble_mob: ['split'],
+  termite_overmind: ['summon'],
+  mecha_flower: ['summon'],
+  ghost: ['regen'],
+  beetle_hel: ['regen'],
+};
+
 // ---------------------------------------------------------------------------
 // 区域与地下城(wiki World Map / Areas)
 // ---------------------------------------------------------------------------

@@ -40,6 +40,9 @@ export interface PetalDef {
 
 export type MobBehavior = 'passive' | 'neutral' | 'aggressive' | 'static';
 
+/** 生物行为特性:数据驱动,解释器集中在 sim/updateMobs,不写 id 分支 */
+export type MobTrait = 'charge' | 'summon' | 'split' | 'regen' | 'poison' | 'kite';
+
 export interface MobDef {
   id: string;
   name: string;
@@ -50,6 +53,8 @@ export interface MobDef {
   xp: number;
   armor: number;    // 固定减伤
   behavior: MobBehavior;
+  /** 行为特性(冲锋/召唤/分裂/再生/中毒/放风筝) */
+  traits: MobTrait[];
   aggro: number;    // 索敌半径
   /** 达到该稀有度后由被动转为中立 */
   neutralFrom?: number;

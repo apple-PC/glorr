@@ -1,7 +1,7 @@
 // glorr 单机本地模拟:在浏览器内跑完整权威模拟(怪物 AI / 花瓣轨道 / 碰撞 / 掉落 / 合成 / 升级 / 背包)
 // 实现与 Net 相同的 GameConn 公共接口,渲染层与 UI 无需感知是单机还是联机。
 import * as C from '@/data/rules';
-import { blocked, randomSpawnPoint, PLAYER_SPAWN, ZONES } from '@/sim/geometry';
+import { biomeAt, blocked, randomSpawnPoint, PLAYER_SPAWN, ZONES } from '@/sim/geometry';
 import { getMob, SPECIES_INDEX } from '@/data/mobs';
 import {
   getPetal,
@@ -78,6 +78,14 @@ interface MobEnt {
   roamT: number;
   /** 越区游荡冷却秒数 */
   roamCd: number;
+  /** 冲锋剩余时间 / 冷却 / 锁定方向 */
+  dashT: number;
+  dashCd: number;
+  dashAng: number;
+  /** 召唤冷却 */
+  summonCd: number;
+  /** 分裂/召唤代际(1 代不再分裂) */
+  generation: number;
   hp: number;
   maxHp: number;
   x: number;
@@ -111,6 +119,8 @@ interface ProjEnt {
   range: number;
   traveled: number;
   fromMob: boolean;
+  /** homing 标签:飞行中缓慢追踪最近目标 */
+  homing?: boolean;
 }
 interface WebEnt {
   id: number;
@@ -451,20 +461,60 @@ export class LocalSim implements GameConn {
       }
       m.target = hasTarget ? this.selfId : 0;
 
-      if (behavior !== 'static' && def.speed > 0) {
+      // 特性①冲锋:蓄势后短距离高速直线突进(兵蚁/火蚁/蝎子/螳螂等)
+      m.dashCd -= dt;
+      if (m.target && def.traits.includes('charge') && m.dashT <= 0 && m.dashCd <= 0) {
+        const d = dist(m.x, m.y, this.x, this.y);
+        if (d > 110 && d < 460) {
+          m.dashT = 0.42;
+          m.dashCd = rand(4.5, 7);
+          m.dashAng = Math.atan2(this.y - m.y, this.x - m.x);
+        }
+      }
+      // 特性②召唤:蚁后/主宰/机械花周期性带出小怪;召唤物不再召唤
+      if (m.target && def.traits.includes('summon') && m.generation < 1 && this.mobs.size < 190) {
+        m.summonCd -= dt;
+        if (m.summonCd <= 0) {
+          m.summonCd = 16;
+          const minion = def.family === 'termite' ? 'worker_termite' : 'worker_ant';
+          for (let k = 0; k < 2; k++) {
+            this.spawnMob(minion, m.zoneId, m.x + rand(-46, 46), m.y + rand(-46, 46), Math.max(0, m.rarity - 1), 1);
+          }
+          this.onFloat?.(m.x, m.y - 34, '召唤', '#d5f5a4');
+        }
+      }
+      // 特性③再生:脱战后缓慢回血(幽灵/冥界甲虫)
+      if (!m.target && def.traits.includes('regen') && m.hp < m.maxHp) {
+        m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.012 * dt);
+      }
+
+      if (m.dashT > 0) {
+        m.dashT -= dt;
+        const ox = m.x;
+        const oy = m.y;
+        m.x += Math.cos(m.dashAng) * def.speed * 3.4 * dt;
+        m.y += Math.sin(m.dashAng) * def.speed * 3.4 * dt;
+        m.ang = m.dashAng;
+        if (blocked(m.x, m.y, Math.min(26, m.radius))) {
+          m.x = ox;
+          m.y = oy;
+          m.dashT = 0;
+        }
+      } else if (behavior !== 'static' && def.speed > 0) {
         const ox = m.x;
         const oy = m.y;
         if (m.target) {
           const a = Math.atan2(this.y - m.y, this.x - m.x);
           const d = dist(m.x, m.y, this.x, this.y);
-          if (def.ranged) {
-            // 黄蜂等远程怪:保持距离
-            const want = def.ranged.range * 0.62;
+          if (def.ranged || def.traits.includes('kite')) {
+            // 黄蜂等远程怪 / 放风筝特性:保持距离
+            const range = def.ranged?.range ?? 360;
+            const want = range * 0.62;
             if (d < want * 0.85) {
               m.ang = a + Math.PI;
               m.x -= Math.cos(a) * def.speed * dt;
               m.y -= Math.sin(a) * def.speed * dt;
-            } else if (d > def.ranged.range * 0.95) {
+            } else if (d > range * 0.95) {
               m.ang = a;
               m.x += Math.cos(a) * def.speed * dt;
               m.y += Math.sin(a) * def.speed * dt;
@@ -517,8 +567,8 @@ export class LocalSim implements GameConn {
         } else if (m.attackCd <= 0) {
           m.attackCd = 0.9;
           this.damagePlayer(def.dmg * dmgMult, m.x, m.y);
-          if (def.poison) {
-            this.poisonRate = 15 * dmgMult;
+          if (def.poison || def.traits.includes('poison')) {
+            this.poisonRate = (def.poison ?? 30) * dmgMult;
             this.poisonUntil = this.time + 3;
           }
         }
@@ -565,36 +615,58 @@ export class LocalSim implements GameConn {
       }
       const spot = randomSpawnPoint(need.id);
       if (!spot) continue;
-      const speciesId = spot.zone.species[Math.floor(Math.random() * spot.zone.species.length)];
+      // 落在四角生态区时用该区自己的生物池与稀有度带(世界地图分区生态)
+      const biome = biomeAt(spot.x, spot.y);
+      const pool = biome ? biome.species : spot.zone.species;
+      const speciesId = pool[Math.floor(Math.random() * pool.length)];
       if (!speciesId) continue;
-      const rarity = weightedPick(spot.zone.rarityW);
-      const hpMult = C.MOB_HP_MULT[rarity] ?? 1;
-      const def = getMob(speciesId);
-      const id = this.nextId++;
-      this.mobs.set(id, {
-        id,
-        defId: speciesId,
-        species: SPECIES_INDEX.get(speciesId) ?? 0,
-        zoneId: spot.zone.id,
-        rarity,
-        radius: C.mobRadius(def.radius, rarity),
-        hitFlash: 0,
-        roamT: 0,
-        roamCd: rand(0, 30),
-        hp: def.hp * hpMult,
-        maxHp: def.hp * hpMult,
-        x: spot.x,
-        y: spot.y,
-        ang: Math.random() * TAU,
-        target: 0,
-        retaliateUntil: 0,
-        attackCd: rand(0, 1),
-        shotCd: rand(0, 2),
-        wanderAng: Math.random() * TAU,
-        wanderT: rand(1, 3),
-      });
+      const rarity = weightedPick(biome ? biome.rarityW : spot.zone.rarityW);
+      this.spawnMob(speciesId, spot.zone.id, spot.x, spot.y, rarity);
       counts.set(spot.zone.id, (counts.get(spot.zone.id) ?? 0) + 1);
     }
+  }
+
+  /** 统一生成入口:普通刷怪 / 召唤 / 分裂共用同一套半径/血量曲线 */
+  private spawnMob(
+    speciesId: string,
+    zoneId: string,
+    x: number,
+    y: number,
+    rarity: number,
+    generation = 0,
+    sizeMul = 1,
+  ): MobEnt | null {
+    const def = getMob(speciesId);
+    const id = this.nextId++;
+    const hpMult = (C.MOB_HP_MULT[rarity] ?? 1) * sizeMul;
+    const m: MobEnt = {
+      id,
+      defId: speciesId,
+      species: SPECIES_INDEX.get(speciesId) ?? 0,
+      zoneId,
+      rarity,
+      radius: C.mobRadius(def.radius, rarity) * sizeMul,
+      hitFlash: 0,
+      roamT: 0,
+      roamCd: rand(0, 30),
+      dashT: 0,
+      dashCd: rand(1, 6),
+      dashAng: 0,
+      summonCd: rand(6, 14),
+      generation,
+      hp: def.hp * hpMult,
+      maxHp: def.hp * hpMult,
+      x, y,
+      ang: Math.random() * TAU,
+      target: 0,
+      retaliateUntil: 0,
+      attackCd: rand(0, 1),
+      shotCd: rand(0, 2),
+      wanderAng: Math.random() * TAU,
+      wanderT: rand(1, 3),
+    };
+    this.mobs.set(id, m);
+    return m;
   }
 
   private damageMob(m: MobEnt, rawDmg: number): void {
@@ -624,6 +696,16 @@ export class LocalSim implements GameConn {
     this.kills++;
     const n = 1 + (m.rarity >= 2 ? 1 : 0) + (Math.random() < 0.15 ? 1 : 0);
     for (let i = 0; i < n; i++) this.rollDrop(m);
+    // 特性④分裂:水母/泡泡死亡后分成两只更小的同类(只分裂一代)
+    if (def.traits.includes('split') && m.generation < 1 && this.mobs.size < 190) {
+      for (let k = 0; k < 2; k++) {
+        this.spawnMob(
+          m.defId, m.zoneId,
+          m.x + rand(-24, 24), m.y + rand(-24, 24),
+          Math.max(0, m.rarity - 1), m.generation + 1, 0.62,
+        );
+      }
+    }
     this.mobs.delete(m.id);
     const e = this.ents.get(m.id);
     if (e) {
@@ -688,6 +770,7 @@ export class LocalSim implements GameConn {
               petalDmg(def, s.rarity),
               def.projRange ?? 500,
               false,
+              def.tags.includes('homing'),
             );
           }
         }
@@ -762,13 +845,32 @@ export class LocalSim implements GameConn {
     dmg: number,
     range: number,
     fromMob: boolean,
+    homing = false,
   ): void {
     const id = this.nextId++;
-    this.projs.set(id, { id, x, y, vx, vy, kind, dmg, range, traveled: 0, fromMob });
+    this.projs.set(id, { id, x, y, vx, vy, kind, dmg, range, traveled: 0, fromMob, homing });
   }
 
   private updateProjectiles(dt: number): void {
     for (const p of this.projs.values()) {
+      // homing 弹道:向最近的怪物温和转向(导弹/魔法导弹/机械导弹)
+      if (!p.fromMob && p.homing) {
+        let best: MobEnt | null = null;
+        let bd = Infinity;
+        for (const m of this.mobs.values()) {
+          const d = dist2(p.x, p.y, m.x, m.y);
+          if (d < bd) { bd = d; best = m; }
+        }
+        if (best && bd < 560 * 560) {
+          const sp = Math.hypot(p.vx, p.vy);
+          const targetAng = Math.atan2(best.y - p.y, best.x - p.x);
+          const curAng = Math.atan2(p.vy, p.vx);
+          let diff = ((targetAng - curAng + Math.PI * 3) % TAU) - Math.PI;
+          const na = curAng + diff * Math.min(1, 5 * dt);
+          p.vx = Math.cos(na) * sp;
+          p.vy = Math.sin(na) * sp;
+        }
+      }
       const dx = p.vx * dt;
       const dy = p.vy * dt;
       p.x += dx;

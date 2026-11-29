@@ -233,6 +233,19 @@ async function main(): Promise<void> {
     allOk = check('中央湖泊不可行走', mapInfo?.blockedLake === true) && allOk;
     allOk = check('出生点在陆地上(可行走)', mapInfo?.blockedSpawn === false) && allOk;
 
+    const world = mapInfo as unknown as {
+      biomes?: { id: string; name: string; species: number }[];
+      spawnBiome?: string;
+      traitCoverage?: number;
+    };
+    allOk = check(
+      '世界地图含 4 个生态区',
+      Array.isArray(world?.biomes) && world.biomes.length >= 4 && world.biomes.every((b) => b.species > 0),
+      (world?.biomes ?? []).map((b) => b.name).join('/'),
+    ) && allOk;
+    allOk = check('出生点仍在花园(非生态区)', world?.spawnBiome === 'garden', String(world?.spawnBiome)) && allOk;
+    allOk = check('怪物行为特性表已接入(>=15)', typeof world?.traitCoverage === 'number' && world.traitCoverage >= 15, `${world?.traitCoverage} 种`) && allOk;
+
     // 原版手感:约 400ms 输入延迟(纯前端不注入会"过于跟手")
     allOk = check('输入延迟≈400ms', typeof mapInfo?.inputLatency === 'number' && mapInfo.inputLatency >= 0.35 && mapInfo.inputLatency <= 0.45, `${mapInfo?.inputLatency}s`) && allOk;
     const curve = mapInfo?.sizeCurve ?? [];
