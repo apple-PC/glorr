@@ -148,23 +148,23 @@ export const BIOMES: Biome[] = [
   {
     id: 'desert', name: '沙漠', en: 'Desert', x0: -3050, y0: -3050, x1: -1550, y1: -1450,
     species: ['fire_ant', 'beetle', 'scorpion', 'cactus_mob', 'ladybug_desert', 'centipede_desert'],
-    rarityW: [8, 20, 30, 23, 13, 5, 1], ground: '#d9b87a', line: 'rgba(90,64,28,0.55)',
+    rarityW: [26, 40, 24, 7.5, 2, 0.4, 0.1], ground: '#d9b87a', line: 'rgba(90,64,28,0.55)',
   },
   {
     id: 'ocean', name: '海洋', en: 'Ocean', x0: 1550, y0: -3050, x1: 3050, y1: -1450,
     species: ['crab', 'jellyfish', 'shell_mob', 'sponge_mob', 'bubble_mob', 'square_mob'],
-    rarityW: [10, 23, 29, 21, 11, 4, 2], ground: '#3e9fc0', line: 'rgba(18,72,96,0.5)',
+    rarityW: [30, 40, 22, 6.5, 1.4, 0.1], ground: '#3e9fc0', line: 'rgba(18,72,96,0.5)',
   },
   {
     id: 'sewers', name: '下水道', en: 'Sewers', x0: -3050, y0: 1450, x1: -1550, y1: 3050,
     species: ['leech', 'fly', 'roach', 'garbage'],
-    rarityW: [12, 26, 30, 20, 9, 3], ground: '#5b6b4e', line: 'rgba(24,36,22,0.55)',
+    rarityW: [38, 42, 16, 3.5, 0.5], ground: '#5b6b4e', line: 'rgba(24,36,22,0.55)',
   },
   {
     id: 'factory', name: '工厂', en: 'Factory', x0: 1550, y0: 1450, x1: 3050, y1: 3050,
     // 暂不刷机械蜘蛛:现有矢量画法过于粗糙,等重画后再放回
     species: ['crab_mecha', 'wasp_mecha', 'barrel'],
-    rarityW: [6, 16, 28, 26, 16, 6, 2], ground: '#7d8790', line: 'rgba(30,36,42,0.55)',
+    rarityW: [20, 40, 27, 9.5, 2.8, 0.6, 0.1], ground: '#7d8790', line: 'rgba(30,36,42,0.55)',
   },
 ];
 
@@ -203,13 +203,13 @@ function zone(
 
 export const ZONES: GardenZone[] = [
   // 中心安全区:常见/不寻常的小怪
-  zone('inner', '花园中心', 1150, 1750, ['baby_ant', 'worker_ant', 'rock', 'ladybug'], [60, 30, 8, 2], 28),
+  zone('inner', '花园中心', 1150, 1750, ['baby_ant', 'worker_ant', 'rock', 'ladybug'], [78, 20, 1.8, 0.2], 28),
   // 中圈:稀有小怪为主
-  zone('mid', '花园中圈', 1750, 2450, ['worker_ant', 'ladybug', 'bee', 'rock', 'soldier_ant', 'centipede'], [34, 34, 15, 10, 5, 2], 40),
-  // 外圈:史诗/传说/神话
-  zone('outer', '花园外圈', 2450, 3120, ['bee', 'hornet', 'spider', 'rock', 'bumblebee', 'soldier_ant', 'centipede', 'dandelion'], [8, 16, 22, 12, 18, 8, 10, 6], 22),
-  // 四角特殊房(高稀有度)
-  zone('myth', '神话长廊', 0, 0, ['spider', 'bumblebee', 'hornet', 'centipede'], [0, 0, 0, 8, 24, 38, 22, 6, 2], 10),
+  zone('mid', '花园中圈', 1750, 2450, ['worker_ant', 'ladybug', 'bee', 'rock', 'soldier_ant', 'centipede'], [56, 34, 8, 1.8, 0.2], 40),
+  // 外圈:史诗/传说/神话(逐档递减,高稀有度仅零星出现)
+  zone('outer', '花园外圈', 2450, 3120, ['bee', 'hornet', 'spider', 'rock', 'bumblebee', 'soldier_ant', 'centipede', 'dandelion'], [30, 40, 21, 6.5, 2, 0.4, 0.1], 22),
+  // 四角特殊房(相对高危,但不再成片刷高稀有度)
+  zone('myth', '神话长廊', 0, 0, ['spider', 'bumblebee', 'hornet', 'centipede'], [0, 18, 38, 28, 12, 3.5, 0.5], 6),
 ];
 
 function weightedPick(w: number[]): number {

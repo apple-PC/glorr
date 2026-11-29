@@ -146,15 +146,15 @@ export interface RingDef {
 }
 export const RINGS: RingDef[] = [
   { id: 'C0', r0: 0, r1: 520, density: 0, pvp: false, species: [], rarityW: [] },
-  { id: 'C1', r0: 520, r1: 1000, density: 26, pvp: false, species: ['baby_ant', 'worker_ant', 'ladybug', 'rock'], rarityW: [70, 28, 2] },
-  { id: 'C2', r0: 1000, r1: 1450, density: 30, pvp: false, species: ['worker_ant', 'ladybug', 'bee', 'rock'], rarityW: [45, 42, 12, 1] },
-  { id: 'C3', r0: 1450, r1: 1900, density: 32, pvp: false, species: ['ladybug', 'bee', 'hornet', 'rock', 'spider', 'centipede'], rarityW: [24, 40, 28, 7, 1] },
-  { id: 'C4', r0: 1900, r1: 2400, density: 34, pvp: false, species: ['bee', 'hornet', 'spider', 'rock', 'bumblebee', 'centipede'], rarityW: [12, 32, 36, 16, 4] },
-  { id: 'C5', r0: 2400, r1: 2900, density: 36, pvp: true, species: ['hornet', 'spider', 'bumblebee', 'bee', 'rock'], rarityW: [5, 20, 34, 26, 12, 3] },
-  { id: 'C6', r0: 2900, r1: 3400, density: 38, pvp: true, species: ['spider', 'bumblebee', 'hornet', 'rock'], rarityW: [2, 12, 28, 30, 20, 7, 1] },
-  { id: 'C7', r0: 3400, r1: 3900, density: 40, pvp: true, species: ['bumblebee', 'spider', 'hornet'], rarityW: [0, 5, 18, 30, 28, 14, 5] },
-  { id: 'C8', r0: 3900, r1: 4400, density: 42, pvp: true, species: ['bumblebee', 'spider', 'hornet'], rarityW: [0, 2, 10, 24, 30, 22, 10, 2] },
-  { id: 'C9', r0: 4400, r1: 4600, density: 44, pvp: true, species: ['bumblebee', 'spider', 'hornet'], rarityW: [0, 0, 4, 16, 28, 30, 22] },
+  { id: 'C1', r0: 520, r1: 1000, density: 26, pvp: false, species: ['baby_ant', 'worker_ant', 'ladybug', 'rock'], rarityW: [82, 17, 1] },
+  { id: 'C2', r0: 1000, r1: 1450, density: 30, pvp: false, species: ['worker_ant', 'ladybug', 'bee', 'rock'], rarityW: [66, 30, 3.6, 0.4] },
+  { id: 'C3', r0: 1450, r1: 1900, density: 32, pvp: false, species: ['ladybug', 'bee', 'hornet', 'rock', 'spider', 'centipede'], rarityW: [48, 39, 10, 2.5, 0.5] },
+  { id: 'C4', r0: 1900, r1: 2400, density: 34, pvp: false, species: ['bee', 'hornet', 'spider', 'rock', 'bumblebee', 'centipede'], rarityW: [32, 44, 18, 5, 1] },
+  { id: 'C5', r0: 2400, r1: 2900, density: 36, pvp: true, species: ['hornet', 'spider', 'bumblebee', 'bee', 'rock'], rarityW: [22, 39, 29, 8.5, 1.4, 0.1] },
+  { id: 'C6', r0: 2900, r1: 3400, density: 38, pvp: true, species: ['spider', 'bumblebee', 'hornet', 'rock'], rarityW: [14, 34, 36, 12, 3.4, 0.5, 0.1] },
+  { id: 'C7', r0: 3400, r1: 3900, density: 40, pvp: true, species: ['bumblebee', 'spider', 'hornet'], rarityW: [8, 24, 40, 20, 7, 0.9, 0.1] },
+  { id: 'C8', r0: 3900, r1: 4400, density: 42, pvp: true, species: ['bumblebee', 'spider', 'hornet'], rarityW: [4, 16, 41, 28, 10, 0.9, 0.1] },
+  { id: 'C9', r0: 4400, r1: 4600, density: 44, pvp: true, species: ['bumblebee', 'spider', 'hornet'], rarityW: [1, 8, 24, 34, 24, 8, 1] },
 ];
 
 export function ringAt(r: number): RingDef | undefined {

@@ -239,6 +239,7 @@ async function main(): Promise<void> {
       blockedSpawn: boolean;
       inputLatency: number;
       sizeCurve: number[];
+      rarityWeights?: { zones: { id: string; w: number[] }[]; biomes: { id: string; w: number[] }[] };
     };
     allOk = check('花园含圆石障碍(>10)', typeof mapInfo?.boulders === 'number' && mapInfo.boulders > 10, String(mapInfo?.boulders)) && allOk;
     allOk = check('中央湖泊不可行走', mapInfo?.blockedLake === true) && allOk;
@@ -289,6 +290,19 @@ async function main(): Promise<void> {
     })()`)) as { inner: number; mid: number; outer: number; far: number } | null;
     const activeZones = Object.values(zoneDist ?? {}).filter((n) => n > 0).length;
     allOk = check('分区刷怪(>=3 个半径段有怪)', activeZones >= 3, JSON.stringify(zoneDist)) && allOk;
+
+    // 高稀有度刷怪率:各区权重表中史诗(4)以上应逐档递减,且没有任何区域成片刷高稀有度
+    const highShare = (w: number[]): number => {
+      const sum = w.reduce((a, b) => a + b, 0) || 1;
+      return w.slice(4).reduce((a, b) => a + b, 0) / sum;
+    };
+    const rw = mapInfo?.rarityWeights as { zones: { id: string; w: number[] }[]; biomes: { id: string; w: number[] }[] } | undefined;
+    const tables = rw ? [...rw.zones, ...rw.biomes] : [];
+    const worst = tables.reduce((acc, t) => Math.max(acc, highShare(t.w)), 0);
+    allOk = check('刷怪表高稀有度权重已压低(4+<20%)', tables.length >= 8 && worst < 0.2, `最高 ${(worst * 100).toFixed(1)}%`) && allOk;
+
+    const rareShare = (await cdp.eval(`(() => { const es = [...window.__glorr.mobs.values()]; return es.length ? es.filter(e => e.rarity >= 4).length / es.length : 0; })()`)) as number;
+    allOk = check('实刷高稀有度怪占比<10%', rareShare < 0.1, `${(rareShare * 100).toFixed(1)}%`) && allOk;
 
     // 碰撞箱:怪物之间不应大面积重叠
     const overlaps = (await cdp.eval(`(() => {

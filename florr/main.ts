@@ -5,7 +5,7 @@ import { MOBS } from '@/data/mobs';
 import { MOB_TRAITS } from '@/data/catalog';
 import { getPetal, orbitRadius, rotationSpeed } from '@/data/petals';
 import { TAU } from '@/sim/math';
-import { BIOMES, BOULDERS, LAKE, PLAYER_SPAWN, biomeAt, blocked } from '@/sim/geometry';
+import { BIOMES, BOULDERS, LAKE, PLAYER_SPAWN, ZONES, biomeAt, blocked } from '@/sim/geometry';
 import { getGardenCanvas } from '@/view/garden';
 import { Camera } from '@/view/camera';
 import { Input } from '@/input';
@@ -376,6 +376,10 @@ g.__map = {
   observedLatency: sim.lastLatencyMs,
   sizeCurve: [0, 1, 2, 3, 4].map((r) => mobRadius(30, r)),
   biomes: BIOMES.map((b) => ({ id: b.id, name: b.name, species: b.species.length })),
+  rarityWeights: {
+    zones: ZONES.map((z) => ({ id: z.id, w: z.rarityW })),
+    biomes: BIOMES.map((b) => ({ id: b.id, w: b.rarityW })),
+  },
   spawnBiome: biomeAt(PLAYER_SPAWN[0], PLAYER_SPAWN[1])?.id ?? 'garden',
   traitCoverage: Object.keys(MOB_TRAITS).length,
 };
