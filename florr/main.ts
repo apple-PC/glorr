@@ -299,11 +299,14 @@ function frame(): void {
     }
   }
 
-  particles.update(paused ? 0 : dt);
-  renderer.draw(ctx, dpr, camera, sim, {
-    x: self.x, y: self.y, ang: self.ang,
-    hpPct: self.hpPct, invuln: self.invuln, slotAngles: self.slotAngles,
-  }, now / 1000, particles);
+  // 原版暂停:整个画面停在当前帧(湖浪/呼吸/花瓣旋转都停),只留弹窗
+  if (!paused) {
+    particles.update(dt);
+    renderer.draw(ctx, dpr, camera, sim, {
+      x: self.x, y: self.y, ang: self.ang,
+      hpPct: self.hpPct, invuln: self.invuln, slotAngles: self.slotAngles,
+    }, now / 1000, particles);
+  }
   ui.tickSlots();
 
   minimapAcc += dt;

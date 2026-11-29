@@ -342,6 +342,20 @@ async function main(): Promise<void> {
     const pausedOn = await waitFor(cdp, `!document.getElementById('pausescreen').classList.contains('hidden')`, 3000);
     allOk = check('ESC 可暂停', pausedOn === true) && allOk;
 
+    // 原版暂停:背景保持原样,不清屏/不变暗/不模糊
+    const pauseStyle = (await cdp.eval(
+      `(() => { const s = getComputedStyle(document.getElementById('pausescreen')); return { bg: s.backgroundColor, blur: s.backdropFilter || s.webkitBackdropFilter || 'none' }; })()`,
+    )) as { bg: string; blur: string };
+    const bgClear = pauseStyle.bg === 'transparent' || /rgba\(0, 0, 0, 0\)/.test(pauseStyle.bg);
+    allOk = check('暂停背景不变暗/不模糊', bgClear && pauseStyle.blur === 'none', JSON.stringify(pauseStyle)) && allOk;
+
+    // 画面停帧:整张画布前后像素哈希一致
+    const frameExpr = `(() => { const c = document.getElementById('game'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 401) h = (Math.imul(h, 31) + d[i]) >>> 0; return h; })()`;
+    const frameBefore = await cdp.eval(frameExpr);
+    await new Promise((r) => setTimeout(r, 700));
+    const frameAfter = await cdp.eval(frameExpr);
+    allOk = check('暂停时画面完全静止', frameBefore === frameAfter, `${frameBefore} / ${frameAfter}`) && allOk;
+
     const posBefore = await cdp.eval(mobPosExpr);
     await new Promise((r) => setTimeout(r, 700));
     const posAfter = await cdp.eval(mobPosExpr);
