@@ -1,5 +1,5 @@
 // glorr 矢量美术:花瓣 / 生物 / 花朵,全部代码绘制,无外部图片资源
-import { RARITY_COLORS } from '@/data/rules';
+import { RARITY_COLORS, RARITY_NAMES } from '@/data/rules';
 import { MOBS } from '@/data/mobs';
 import { hash2, TAU } from '@/sim/math';
 
@@ -281,37 +281,30 @@ export function drawFlower(
     ctx.stroke();
   }
 
-  // 花心
-  ctx.fillStyle = opts.color ?? '#ffd94d';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.5;
+  // 花心:原版是偏暖的亮黄,描边比生物浅,不是深灰粗框
+  ctx.fillStyle = opts.color ?? '#ffd83b';
+  ctx.strokeStyle = '#d2a42d';
+  ctx.lineWidth = Math.max(1.5, r * 0.1);
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, TAU);
   ctx.fill();
   ctx.stroke();
 
-  // 表情:始终正立(不随移动旋转),瞳孔略偏向朝向
-  const lookX = Math.cos(ang) * r * 0.06;
-  const lookY = Math.sin(ang) * r * 0.06;
-  ctx.fillStyle = '#2b2b2b';
+  // 表情:原版是两只小黑点 + 浅笑,始终正立(不随移动旋转)
+  const lookX = Math.cos(ang) * r * 0.035;
+  const lookY = Math.sin(ang) * r * 0.035;
+  ctx.fillStyle = '#343026';
   ctx.beginPath();
-  ctx.ellipse(-r * 0.22, -r * 0.04, r * 0.1, r * 0.15, 0, 0, TAU);
+  ctx.arc(-r * 0.24 + lookX, -r * 0.1 + lookY, r * 0.09, 0, TAU);
+  ctx.arc(r * 0.24 + lookX, -r * 0.1 + lookY, r * 0.09, 0, TAU);
   ctx.fill();
+  // 笑嘴:控制点在下方才是微笑(此前画成皱眉)
+  ctx.strokeStyle = '#343026';
+  ctx.lineWidth = Math.max(1.5, r * 0.085);
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.ellipse(r * 0.22, -r * 0.04, r * 0.1, r * 0.15, 0, 0, TAU);
-  ctx.fill();
-  // 眼睛高光
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.beginPath();
-  ctx.arc(-r * 0.22 + lookX, -r * 0.1 + lookY, r * 0.035, 0, TAU);
-  ctx.arc(r * 0.22 + lookX, -r * 0.1 + lookY, r * 0.035, 0, TAU);
-  ctx.fill();
-  // 嘴(小小的皱眉)
-  ctx.strokeStyle = '#2b2b2b';
-  ctx.lineWidth = Math.max(1.6, r * 0.08);
-  ctx.beginPath();
-  ctx.moveTo(-r * 0.18, r * 0.3);
-  ctx.quadraticCurveTo(0, r * 0.16, r * 0.18, r * 0.3);
+  ctx.moveTo(-r * 0.24, r * 0.22);
+  ctx.quadraticCurveTo(0, r * 0.5, r * 0.24, r * 0.22);
   ctx.stroke();
   ctx.restore();
 
@@ -358,12 +351,13 @@ export function drawDirectionArrow(
   x: number,
   y: number,
   ang: number,
-  alpha = 0.9,
+  alpha = 0.6,
 ): void {
-  const len = 220;
-  const shaft = 9;
-  const headLen = 54;
-  const headW = 42;
+  // 原版箭头短而细,不抢画面重心(旧版过长像光标)
+  const len = 135;
+  const shaft = 5;
+  const headLen = 28;
+  const headW = 22;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x, y);
@@ -377,10 +371,10 @@ export function drawDirectionArrow(
   ctx.lineTo(len - headLen, shaft);
   ctx.lineTo(0, shaft);
   ctx.closePath();
-  ctx.fillStyle = 'rgba(74,140,74,0.55)';
+  ctx.fillStyle = 'rgba(58,104,58,0.42)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(30,80,30,0.35)';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(26,66,26,0.28)';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.restore();
 }
@@ -567,6 +561,59 @@ export function drawMob(
       ctx.fill();
       break;
     }
+    case 'spider_mecha': {
+      // 机械蜘蛛:关节腿 + 分节装甲 + 冷光眼,替代原先粗糙的四条弧线
+      ctx.strokeStyle = '#39434c';
+      ctx.lineWidth = Math.max(2, r * 0.11);
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 4; i++) {
+        for (const side of [-1, 1]) {
+          const ly = -r * 0.5 + i * r * 0.36;
+          const wig = Math.sin(t * 7 + i * 1.1 + (side > 0 ? Math.PI : 0)) * r * 0.12;
+          ctx.beginPath();
+          ctx.moveTo(side * r * 0.3, ly);
+          ctx.lineTo(side * r * 0.78, ly - r * 0.22 + wig * 0.4);
+          ctx.lineTo(side * r * 1.12, ly + r * 0.3 + wig);
+          ctx.stroke();
+          ctx.fillStyle = '#aeb8c2';
+          ctx.beginPath();
+          ctx.arc(side * r * 0.78, ly - r * 0.22 + wig * 0.4, r * 0.09, 0, TAU);
+          ctx.fill();
+        }
+      }
+      const metal = ctx.createLinearGradient(-r * 0.7, -r * 0.7, r * 0.7, r * 0.7);
+      metal.addColorStop(0, '#d6dfe7');
+      metal.addColorStop(0.5, '#8d9aa6');
+      metal.addColorStop(1, '#5d6974');
+      ctx.fillStyle = metal;
+      ctx.strokeStyle = '#303a44';
+      ctx.lineWidth = Math.max(1.5, r * 0.09);
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.28, r * 0.58, r * 0.56, 0, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.42, r * 0.36, r * 0.32, 0, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      // 装甲分缝
+      ctx.strokeStyle = 'rgba(30,40,50,0.6)';
+      ctx.lineWidth = Math.max(1, r * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.5, r * 0.2); ctx.lineTo(r * 0.5, r * 0.2);
+      ctx.moveTo(-r * 0.36, r * 0.56); ctx.lineTo(r * 0.36, r * 0.56);
+      ctx.stroke();
+      // 冷光眼
+      ctx.fillStyle = '#78e6ff';
+      ctx.shadowColor = '#78e6ff';
+      ctx.shadowBlur = r * 0.35;
+      ctx.beginPath();
+      ctx.arc(-r * 0.14, -r * 0.5, r * 0.075, 0, TAU);
+      ctx.arc(r * 0.14, -r * 0.5, r * 0.075, 0, TAU);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      break;
+    }
     case 'spider': {
       // 腿
       ctx.strokeStyle = INK;
@@ -667,7 +714,7 @@ export function drawMob(
   ctx.restore();
 
   // 名字 + 稀有度 + 血条(florr 风格,常显)
-  const nm = MOB_EN[def.id] ?? def.name;
+  const nm = def.name;
   const rc = rarity === 0 ? '#e8e8e8' : RARITY_COLORS[rarity] ?? '#e8e8e8';
   ctx.save();
   ctx.font = '700 12px system-ui, sans-serif';
@@ -678,9 +725,10 @@ export function drawMob(
   ctx.fillStyle = '#fff';
   ctx.fillText(nm, x, y - radius - 26);
   ctx.font = '700 9.5px system-ui, sans-serif';
-  ctx.strokeText(RARITY_EN[rarity] ?? '', x, y - radius - 14);
+  const rarityLabel = RARITY_NAMES[rarity] ?? '';
+  ctx.strokeText(rarityLabel, x, y - radius - 14);
   ctx.fillStyle = rc;
-  ctx.fillText(RARITY_EN[rarity] ?? '', x, y - radius - 14);
+  ctx.fillText(rarityLabel, x, y - radius - 14);
   ctx.restore();
   drawBar(ctx, x, y - radius - 4, radius * 2.2, hpPct);
 }

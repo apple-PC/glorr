@@ -139,8 +139,12 @@ export class LocalSim implements GameConn {
   othersLoadout = new Map<number, [string, number][]>();
   othersInfo = new Map<number, OtherInfo>();
   latency = C.INPUT_LATENCY * 1000;
+  /** 最近一次实际生效的输入延迟(毫秒,逐条随机) */
+  lastLatencyMs = Math.round(C.INPUT_LATENCY * 1000);
+  /** 只在延迟队列到期时更新的移动朝向:渲染的箭头与模拟共用,保证花/箭同步 */
+  appliedMoveAng = -Math.PI / 2;
   /** 输入延迟队列:指令带到期时间,模拟时间到点才生效(还原原版约 400ms 的 RTT 手感) */
-  private inputQueue: { x: number; y: number; expand: -1 | 0 | 1; at: number }[] = [];
+  private inputQueue: { x: number; y: number; expand: -1 | 0 | 1; at: number; wait: number }[] = [];
 
   onWelcome: (() => void) | null = null;
   onYou: ((s: SelfState) => void) | null = null;
@@ -224,12 +228,16 @@ export class LocalSim implements GameConn {
   send(msg: ClientMsg): void {
     switch (msg.t) {
       case 'in':
-        // 还原 florr 权威服务器的输入往返延迟:指令排队,约 400ms 后才作用于模拟
+        // 每条指令独立随机 100~250ms,模拟真实 RTT 抖动;箭头与花瓣共用这条队列
+        const wait = rand(C.INPUT_LATENCY_MIN, C.INPUT_LATENCY_MAX);
+        this.lastLatencyMs = Math.round(wait * 1000);
+        this.latency = this.lastLatencyMs;
         this.inputQueue.push({
           x: msg.x,
           y: msg.y,
           expand: (msg.expand ?? 0) as -1 | 0 | 1,
-          at: this.time + C.INPUT_LATENCY,
+          at: this.time + wait,
+          wait,
         });
         break;
       case 'equip':
@@ -279,7 +287,13 @@ export class LocalSim implements GameConn {
 
   /** 花瓣轨道半径缩放(渲染与判定共用同一系数) */
   stanceScale(): number {
-    return 1 + 0.55 * Math.max(0, this.stance) - 0.42 * Math.max(0, -this.stance);
+    // 攻击姿态把花瓣明显甩出去(约 2 倍轨道),防御则贴回花心
+    return 1 + 0.95 * Math.max(0, this.stance) - 0.42 * Math.max(0, -this.stance);
+  }
+
+  /** 花瓣轨道相位:渲染层据此均匀分布,与模拟同一时间基准 */
+  orbitPhase(): number {
+    return this.time;
   }
 
   /** 应用天赋等级(来自 UI,持久化在 localStorage) */
@@ -315,11 +329,15 @@ export class LocalSim implements GameConn {
     if (pending) {
       this.inputX = pending.x;
       this.inputY = pending.y;
+      if (Math.hypot(pending.x, pending.y) > 0.01) {
+        this.appliedMoveAng = Math.atan2(pending.y, pending.x);
+      }
       this.setStance(pending.expand);
     }
     this.stance += (this.stanceTarget - this.stance) * Math.min(1, 9 * dt);
     if (!this.dead) this.updatePlayer(dt);
     this.updateMobs(dt);
+    this.separateBodies();
     this.updatePetals(dt);
     this.updateBroken(dt);
     this.updateProjectiles(dt);
@@ -495,7 +513,7 @@ export class LocalSim implements GameConn {
         m.x += Math.cos(m.dashAng) * def.speed * 3.4 * dt;
         m.y += Math.sin(m.dashAng) * def.speed * 3.4 * dt;
         m.ang = m.dashAng;
-        if (blocked(m.x, m.y, Math.min(26, m.radius))) {
+        if (blocked(m.x, m.y, Math.min(80, m.radius))) {
           m.x = ox;
           m.y = oy;
           m.dashT = 0;
@@ -550,7 +568,7 @@ export class LocalSim implements GameConn {
           m.x += Math.cos(m.wanderAng) * def.speed * moveMul * dt;
           m.y += Math.sin(m.wanderAng) * def.speed * moveMul * dt;
         }
-        if (blocked(m.x, m.y, Math.min(26, m.radius))) {
+        if (blocked(m.x, m.y, Math.min(80, m.radius))) {
           m.x = ox;
           m.y = oy;
           m.wanderT = 0;
@@ -559,7 +577,8 @@ export class LocalSim implements GameConn {
 
       // 接触:花瓣挡在中间时只消耗花瓣,不直接咬到花心
       m.attackCd -= dt;
-      if (!this.dead && dist(m.x, m.y, this.x, this.y) < m.radius + C.PLAYER.radius * 0.8) {
+      // 物理分离后玩家不会与怪重叠,但贴身仍在攻击范围内
+      if (!this.dead && dist(m.x, m.y, this.x, this.y) < m.radius + C.PLAYER.radius * 1.25) {
         if (this.petalAt(m.x, m.y, m.radius)) {
           const a = Math.atan2(m.y - this.y, m.x - this.x);
           m.x += Math.cos(a) * 8;
@@ -595,8 +614,65 @@ export class LocalSim implements GameConn {
     }
   }
 
+  /**
+   * 实体碰撞箱:怪物之间按半径互相推开,玩家也被大怪顶开。
+   * 没有这一步时怪会叠在一起穿过玩家,看起来"没有碰撞箱"。
+   */
+  private separateBodies(): void {
+    const arr = [...this.mobs.values()];
+    for (let i = 0; i < arr.length; i++) {
+      const a = arr[i];
+      for (let j = i + 1; j < arr.length; j++) {
+        const b = arr[j];
+        const min = a.radius + b.radius;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= min * min) continue;
+        const d = Math.sqrt(d2) || 0.001;
+        const overlap = min - d;
+        const ux = dx / d;
+        const uy = dy / d;
+        // 质量按半径平方:大怪几乎不动,小怪被弹开
+        const ma = a.radius * a.radius;
+        const mb = b.radius * b.radius;
+        const tot = ma + mb;
+        const ax = a.x - ux * overlap * (mb / tot);
+        const ay = a.y - uy * overlap * (mb / tot);
+        const bx = b.x + ux * overlap * (ma / tot);
+        const by = b.y + uy * overlap * (ma / tot);
+        if (!blocked(ax, ay, Math.min(26, a.radius))) { a.x = ax; a.y = ay; }
+        if (!blocked(bx, by, Math.min(26, b.radius))) { b.x = bx; b.y = by; }
+      }
+    }
+    if (this.dead) return;
+    for (const m of this.mobs.values()) {
+      const min = m.radius + C.PLAYER.radius * 0.9;
+      const dx = this.x - m.x;
+      const dy = this.y - m.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= min * min) continue;
+      const d = Math.sqrt(d2) || 0.001;
+      const overlap = min - d;
+      const ux = dx / d;
+      const uy = dy / d;
+      const px = this.x + ux * overlap * 0.8;
+      const py = this.y + uy * overlap * 0.8;
+      if (!blocked(px, py, C.PLAYER.radius)) {
+        this.x = px;
+        this.y = py;
+        this.vx *= 0.55;
+        this.vy *= 0.55;
+      } else {
+        // 玩家背后是墙时改为推开怪物
+        m.x -= ux * overlap * 0.5;
+        m.y -= uy * overlap * 0.5;
+      }
+    }
+  }
+
   private maintainMobs(): void {
-    const target = 150;
+    const target = 110;
     if (this.mobs.size >= target) return;
     // 分区配额:优先补最缺的区,避免随机撒点造成某区空、某区挤
     const totalW = ZONES.reduce((s, z) => s + z.weight, 0) || 1;
@@ -615,6 +691,8 @@ export class LocalSim implements GameConn {
       }
       const spot = randomSpawnPoint(need.id);
       if (!spot) continue;
+      // 不在玩家眼前凭空冒怪(原版刷怪发生在镜头外)
+      if (dist(spot.x, spot.y, this.x, this.y) < 720) continue;
       // 落在四角生态区时用该区自己的生物池与稀有度带(世界地图分区生态)
       const biome = biomeAt(spot.x, spot.y);
       const pool = biome ? biome.species : spot.zone.species;
@@ -742,14 +820,15 @@ export class LocalSim implements GameConn {
     const loadout = this.slotList;
     const R = orbitRadius(loadout) * this.stanceScale();
     const rot = rotationSpeed(loadout);
-    const count = Math.max(1, loadout.length);
+    // 按"实际装备的花瓣"等分圆周,空槽不占位,避免花瓣挤成一团
+    const active = this.activeSlots();
+    const count = Math.max(1, active.length);
 
-    for (let i = 0; i < C.MAX_SLOTS; i++) {
-      const s = loadout[i];
-      if (!s || s.broken) continue;
+    for (let k = 0; k < active.length; k++) {
+      const { s, i } = active[k];
       const def = getPetal(s.id);
       s.hitCd = Math.max(0, s.hitCd - dt);
-      const angle = (i / count) * TAU + rot * this.time;
+      const angle = (k / count) * TAU + rot * this.time;
       const px = this.x + Math.cos(angle) * R;
       const py = this.y + Math.sin(angle) * R;
 
@@ -805,6 +884,16 @@ export class LocalSim implements GameConn {
     }
   }
 
+  /** 当前在轨道上的花瓣(破碎的不参与等分) */
+  private activeSlots(): { s: SlotState; i: number }[] {
+    const out: { s: SlotState; i: number }[] = [];
+    for (let i = 0; i < this.slotList.length; i++) {
+      const s = this.slotList[i];
+      if (s && !s.broken) out.push({ s, i });
+    }
+    return out;
+  }
+
   /** 破碎花瓣的冷却再生:冷却结束恢复满耐久 */
   private updateBroken(dt: number): void {
     for (const s of this.slotList) {
@@ -823,11 +912,11 @@ export class LocalSim implements GameConn {
     const loadout = this.slotList;
     const R = orbitRadius(loadout) * this.stanceScale();
     const rot = rotationSpeed(loadout);
-    const count = Math.max(1, loadout.length);
-    for (let i = 0; i < C.MAX_SLOTS; i++) {
-      const s = loadout[i];
-      if (!s || s.broken) continue;
-      const a = (i / count) * TAU + rot * this.time;
+    const active = this.activeSlots();
+    const count = Math.max(1, active.length);
+    for (let k = 0; k < active.length; k++) {
+      const { s, i } = active[k];
+      const a = (k / count) * TAU + rot * this.time;
       const px = this.x + Math.cos(a) * R;
       const py = this.y + Math.sin(a) * R;
       const rr = pad + 12;

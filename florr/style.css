@@ -1386,3 +1386,115 @@ html,body{
 /* ---- 加载屏白字黑描边 ---- */
 #loadingscreen{background:var(--o-grass);}
 #loadtext{color:#fff;font-weight:800;text-shadow:0 1.5px 0 #000;}
+
+/* ===================================================================
+   2026-11-29 实机截图对齐:去掉乱飘的按键,面板改回原版配色
+   =================================================================== */
+/* 侧边悬浮的斜置能力键与转速盘不再占用画面 */
+#talentbar,#rotwrap,#questbox{display:none!important;}
+/* 功能键收进左上角图标行,不再从右下角飘出来 */
+#actionbar{top:8px;left:158px;right:auto;bottom:auto;flex-direction:row;gap:3px;z-index:9;}
+.abtn{width:29px;height:29px;border-radius:5px;}
+.abtn svg{width:17px;height:17px;}
+.abtn .akey{display:none;}
+/* 玩家列表贴在小地图下方,不压在底部 */
+#playerlist{top:178px;right:8px;bottom:auto;}
+
+/* ---- 背包:明亮蓝底 + 搜索条 + 方形卡片网格 ---- */
+#invmodal .fpanel{background:#4e91dc;min-width:360px;width:420px;}
+#invmodal .fhead{background:#75aeea;justify-content:center;}
+#invmodal .fhead .fclose{margin-left:auto;}
+#invsearch{
+  width:100%;box-sizing:border-box;margin-bottom:10px;padding:6px 9px;
+  border:3px solid var(--o-ink);border-radius:4px;background:#f3f7fc;
+  color:#283444;font-weight:700;font-size:12px;outline:none;
+}
+#invgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;}
+#invgrid .invgroup{display:contents;}
+#invgrid .invgroup h4{grid-column:1/-1;margin:6px 0 0;color:#fff;text-shadow:0 1.5px 0 #000;}
+#invgrid .invrows{display:contents;}
+.invcell{
+  width:100%;height:auto;aspect-ratio:1;border-radius:5px;border:3px solid var(--o-ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  padding:2px;box-shadow:inset 0 2px 0 rgba(255,255,255,.4);
+}
+.invcell canvas{width:32px;height:32px;}
+.invcell .pname{font-size:10px;font-weight:900;color:#fff;text-shadow:0 1.5px 0 #000;}
+.invcell .prar{font-size:8px;font-weight:800;color:#fff;text-shadow:0 1px 0 #000;}
+.invcell .n{right:2px;bottom:1px;}
+
+/* ---- 天赋:红底节点树 ---- */
+#talentmodal .fpanel{background:#d74a4a;min-width:440px;width:480px;}
+#talentmodal .fhead{background:#e86969;justify-content:center;}
+#talentmodal .fhead .fclose{margin-left:auto;}
+#talenttree{
+  position:relative;width:420px;height:330px;margin:0 auto;flex:none;
+}
+#talentlinks{position:absolute;inset:0;width:420px;height:330px;pointer-events:none;}
+#talentnodes{position:absolute;inset:0;}
+#talenttree .tnode{
+  position:absolute;width:64px;min-height:78px;margin:0;
+  display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);
+  background:transparent;border:none;text-align:center;
+}
+#talenttree .tnode canvas{width:54px;height:54px;border-radius:50%;border:3px solid #29301f;
+  background:#7b8a70;box-shadow:inset 0 2px 0 rgba(255,255,255,.28),0 2px 0 rgba(0,0,0,.35);}
+#talenttree .tnode.maxed canvas{background:#64c45b;}
+#talenttree .tnode .tl{font-size:10px;font-weight:900;color:#fff;text-shadow:0 1.5px 0 #000;white-space:nowrap;}
+#talenttree .tnode .tc{font-size:9px;font-weight:900;color:#fff2a8;text-shadow:0 1px 0 #000;}
+#talenttree .tnode.poor{opacity:.62;}
+#talentreset{
+  position:absolute;right:10px;bottom:8px;border:3px solid #7d2525;border-radius:4px;
+  background:#f0d8d8;color:#8f2b2b;font-weight:900;font-size:11px;padding:2px 10px;cursor:pointer;
+}
+
+/* ---- 合成:橙棕底 + 顶部 5 槽 + 下方卡片网格 ---- */
+#craftmodal .modalbox{
+  background:#c98948;border:4px solid var(--o-ink);border-radius:7px;
+  min-width:480px;max-width:92vw;color:#2b2013;
+}
+#craftmodal .mtitle{background:#dc9f5e;color:#2b2013;text-shadow:0 1px 0 rgba(255,255,255,.35);}
+#craftmodal .msub{color:#4b3420;}
+#craftmodal #craftpreview{background:rgba(255,255,255,.12);border-radius:4px;}
+#craftinfo{color:#3a2a18;font-weight:700;text-align:center;}
+#craftinfo b{color:#1e5b20;}
+#craftmodal #craftselect{display:none;}
+#craftgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;max-height:230px;overflow:auto;margin-top:8px;}
+.craftcell{
+  position:relative;aspect-ratio:1;border:3px solid var(--o-ink);border-radius:4px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-size:9px;font-weight:900;color:#fff;text-shadow:0 1.5px 0 #000;cursor:pointer;
+}
+.craftcell canvas{width:28px;height:28px;}
+.craftcell .n{position:absolute;right:2px;bottom:1px;font-size:10px;}
+#craftgo{background:#6fb257;}
+
+/* ---- 设置窗:灰色标签页(游戏/图像/控制/其他/数据) ---- */
+#settingsmodal .modalbox{min-width:420px;width:460px;}
+#settingsmodal .mtitle{display:flex;align-items:center;justify-content:space-between;}
+#settingsmodal .srow-field{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  color:#2a2f28;font-size:12px;font-weight:800;padding:3px 0;
+}
+#settingsmodal .srow-field select{
+  min-width:130px;border:2px solid #9aa0a6;border-radius:4px;background:#eef0f2;
+  color:#20241f;font-family:inherit;font-weight:700;padding:2px 6px;
+}
+#settingsmodal .stab{cursor:pointer;}
+#settingsmodal .sclose{
+  border:2px solid var(--o-ink);border-radius:3px;background:#c85252;color:#fff;
+  font-weight:900;font-size:11px;width:22px;height:22px;line-height:1;cursor:pointer;padding:0;
+}
+#settingsmodal .modalbox{max-height:86vh;overflow:auto;}
+#settingsmodal [data-tab]:not(.stab){display:none!important;}
+#settingsmodal [data-tab]:not(.stab).active{display:block!important;}
+#settingsmodal .srow-field[data-tab].active{display:flex!important;}
+#settingsmodal .stab{display:inline-block!important;}
+
+/* ---- 暂停:与设置一致的灰色经典窗 ---- */
+#pausescreen .modalbox{min-width:320px;text-align:center;}
+#pausescreen .modalbox h2{
+  background:linear-gradient(180deg,#7d838a,#5f666d);color:#fff;margin:-18px -18px 12px;
+  padding:7px 12px;border:2px solid var(--o-ink);border-radius:4px 4px 0 0;text-shadow:0 1px 0 #000;
+}
+#pausescreen .modalbox button{display:block;width:100%;margin:6px 0;}

@@ -1,6 +1,6 @@
 // 【装配层】只做组装:sim(唯一权威) + view(只读作画) + ui(只读 + 意图) + input
 // 重写契约:本文件不含任何玩法规则;规则一律在 sim/ 与 data/。
-import { INPUT_LATENCY, MAX_SLOTS, PLAYER, mobRadius, rarityName } from '@/data/rules';
+import { INPUT_LATENCY, INPUT_LATENCY_MAX, INPUT_LATENCY_MIN, MAX_SLOTS, PLAYER, mobRadius, rarityName } from '@/data/rules';
 import { MOBS } from '@/data/mobs';
 import { MOB_TRAITS } from '@/data/catalog';
 import { getPetal, orbitRadius, rotationSpeed } from '@/data/petals';
@@ -284,11 +284,15 @@ function frame(): void {
       camera.follow(self.x, self.y, dt);
     }
     if (s && !s.dead) {
+      // 与 sim 同一套等分圆周:空槽不占位,花瓣始终均匀分布
       const rot = rotationSpeed(s.slotList);
-      for (let i = 0; i < s.slotList.length; i++) {
-        if (!s.slotList[i]) continue;
-        self.slotAngles[i] = (self.slotAngles[i] + rot * dt) % TAU;
+      const phase = rot * sim.orbitPhase();
+      const active = s.slotList.map((slot, i) => ({ slot, i })).filter((x) => x.slot && !x.slot.broken);
+      for (let k = 0; k < active.length; k++) {
+        self.slotAngles[active[k].i] = ((k / active.length) * TAU + phase) % TAU;
       }
+      // 方向箭头与姿态走同一条延迟队列:玩家看到的箭头不会比花瓣先动
+      self.ang = sim.appliedMoveAng;
       self.hpPct = s.maxHp > 0 ? s.hp / s.maxHp : 0;
       self.invuln = s.invuln > 0;
       hitFx(s, now);
@@ -307,8 +311,8 @@ function frame(): void {
     minimapAcc = 0;
     ui.drawMinimapFrame();
     // 右下延迟面板显示等效 RTT(含轻微抖动),与注入的输入延迟一致
-    ui.setLatency(Math.round(sim.latency + (Math.random() * 40 - 20)));
-    ui.setZoneText(biomeAt(self.x, self.y)?.name ?? 'Garden');
+    ui.setLatency(sim.lastLatencyMs);
+    ui.setZoneText(biomeAt(self.x, self.y)?.name ?? '花园');
   }
   listAcc += dt;
   if (listAcc >= 0.5) { listAcc = 0; ui.updatePlayerList(); }
@@ -365,6 +369,8 @@ g.__map = {
   blockedLake: blocked(0, 0, 0),
   blockedSpawn: blocked(PLAYER_SPAWN[0], PLAYER_SPAWN[1], 26),
   inputLatency: INPUT_LATENCY,
+  inputLatencyRange: [INPUT_LATENCY_MIN, INPUT_LATENCY_MAX],
+  observedLatency: sim.lastLatencyMs,
   sizeCurve: [0, 1, 2, 3, 4].map((r) => mobRadius(30, r)),
   biomes: BIOMES.map((b) => ({ id: b.id, name: b.name, species: b.species.length })),
   spawnBiome: biomeAt(PLAYER_SPAWN[0], PLAYER_SPAWN[1])?.id ?? 'garden',

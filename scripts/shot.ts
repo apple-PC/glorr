@@ -108,6 +108,27 @@ async function main(): Promise<void> {
   await new Promise((r) => setTimeout(r, 2500));
   // 完整实机图
   await cdp.shot('/tmp/glorr_full.png');
+  // 掉落卡片实机:在身旁丢两张不同品质的花瓣
+  await cdp.eval(`(() => {
+    const s = window.__glorr; const me = s.selfEnt(); if (!me) return false;
+    s.spawnDrop('basic', 1, me.x + 70, me.y);
+    s.spawnDrop('rose', 4, me.x + 70, me.y + 70);
+    return true;
+  })()`);
+  await new Promise((r) => setTimeout(r, 400));
+  await cdp.shot('/tmp/glorr_drops.png');
+  // 四个面板:按实机截图逐项核对配色/布局
+  const panelShot = async (open: string, close: string, file: string) => {
+    await cdp.eval(open);
+    await new Promise((r) => setTimeout(r, 350));
+    await cdp.shot(file);
+    await cdp.eval(close);
+    await new Promise((r) => setTimeout(r, 200));
+  };
+  await panelShot(`document.getElementById('bagbtn').click()`, `document.querySelector('[data-close="invmodal"]').click()`, '/tmp/glorr_bag.png');
+  await panelShot(`document.getElementById('talentbtn').click()`, `document.querySelector('[data-close="talentmodal"]').click()`, '/tmp/glorr_talents.png');
+  await panelShot(`document.getElementById('craftbtn').click()`, `document.getElementById('craftclose').click()`, '/tmp/glorr_craft.png');
+  await panelShot(`document.getElementById('hudsettingsbtn').click()`, `document.getElementById('settingsclose').click()`, '/tmp/glorr_settings.png');
   // 隐藏 HUD 看纯地图
   await cdp.eval(`document.getElementById('hud').style.display='none'; document.getElementById('minimap').style.display='none';`);
   await new Promise((r) => setTimeout(r, 600));
@@ -161,7 +182,7 @@ async function main(): Promise<void> {
   })()`);
   await new Promise((r) => setTimeout(r, 500));
   await cdp.shot('/tmp/glorr_sizes.png');
-  console.log('截图已保存: /tmp/glorr_full.png , /tmp/glorr_map.png , /tmp/glorr_lake.png , /tmp/glorr_world.png , /tmp/glorr_desert.png , /tmp/glorr_sizes.png');
+  console.log('截图已保存: /tmp/glorr_full.png , /tmp/glorr_drops.png , /tmp/glorr_bag.png , /tmp/glorr_talents.png , /tmp/glorr_craft.png , /tmp/glorr_settings.png , /tmp/glorr_map.png , /tmp/glorr_lake.png , /tmp/glorr_world.png , /tmp/glorr_desert.png , /tmp/glorr_sizes.png');
   cdp.close();
   srv.close();
   chrome.kill('SIGKILL');

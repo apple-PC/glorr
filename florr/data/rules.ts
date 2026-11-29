@@ -6,10 +6,13 @@ export const TICK_MS = 1000 / TICK_HZ;
 
 // ---------- 原版手感:输入延迟 ----------
 /**
- * florr 是权威服务器架构,输入到画面反馈约 400ms(RTT + 服务器 tick)。
- * 纯前端没有这段延迟会"过于跟手",反而失去原版手感,故在模拟入口注入等量延迟。
+ * 输入反馈延迟:每条指令独立随机 100~250ms(模拟网络抖动 + tick 对齐)。
+ * 延迟作用在模拟入口:移动/姿态/方向箭头共用同一条队列,不会出现"花慢箭快"。
  */
-export const INPUT_LATENCY = 0.4; // 秒
+export const INPUT_LATENCY_MIN = 0.1; // 秒
+export const INPUT_LATENCY_MAX = 0.25; // 秒
+/** 面板显示用的平均值(实际值逐条随机) */
+export const INPUT_LATENCY = (INPUT_LATENCY_MIN + INPUT_LATENCY_MAX) / 2;
 
 // ---------- 怪物体型(视觉与碰撞共用) ----------
 /** 高稀有度怪显著更大:约每级 ×1.45(近似,非 wiki 精确值) */
@@ -79,8 +82,8 @@ export function healScale(i: number): number {
   return i <= 5 ? Math.pow(3, i) : Math.pow(3, 5) * Math.pow(Math.sqrt(3), i - 5);
 }
 
-// ---------- 掉落物存续(秒),超级以上不消失 ----------
-export const DROP_DESPAWN = [30, 60, 90, 120, 150, 180, 210, Infinity, Infinity, Infinity];
+// ---------- 掉落物存续(秒):统一 1 分钟后刷新消失 ----------
+export const DROP_DESPAWN = [60, 60, 60, 60, 60, 60, 60, 60, 60, 60];
 
 // ---------- 玩家 ----------
 export const PLAYER = {
@@ -88,7 +91,7 @@ export const PLAYER = {
   baseHp: 100,
   speed: 290,          // 世界单位/秒
   accel: 9,            // 速度趋近速率(1/s)
-  petalOrbit: 46,      // 花瓣轨道半径
+  petalOrbit: 48,      // 花瓣轨道半径
   baseRotation: 1.9,   // 基础旋转速度 rad/s
   spawnInvuln: 2.0,    // 复活无敌秒数
   pickupRadius: 46,

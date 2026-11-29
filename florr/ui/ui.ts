@@ -9,8 +9,6 @@ import { drawMinimap } from '@/view/minimap';
 import { rotationSpeed } from '@/data/petals';
 import { TAU } from '@/sim/math';
 
-const RARITY_EN = ['Common', 'Unusual', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Ultra', 'Super', 'Eternal', 'Unique'];
-
 export interface UiCallbacks {
   onEquip(uid: number, slot: number): void;
   onUnequip(slot: number): void;
@@ -126,6 +124,7 @@ export class Ui {
   private bindChrome(): void {
     document.getElementById('craftbtn')!.addEventListener('click', () => this.toggleCraft());
     document.getElementById('bagbtn')!.addEventListener('click', () => this.toggleInventory());
+    document.getElementById('invsearch')?.addEventListener('input', () => this.buildInventory());
     document.getElementById('talentbtn')!.addEventListener('click', () => this.toggleTalents());
     document.getElementById('bestbtn')!.addEventListener('click', () => this.toggleBestiary());
     document.getElementById('hudpetbtn')?.addEventListener('click', () => this.toggleBestiary());
@@ -144,6 +143,20 @@ export class Ui {
     document.getElementById('menusettingsbtn')!.addEventListener('click', () => this.openSettings());
     document.getElementById('hudsettingsbtn')!.addEventListener('click', () => this.openSettings());
     document.getElementById('settingsclose')!.addEventListener('click', () => this.settingsModal.classList.add('hidden'));
+    // 设置窗标签页(游戏/图像/控制/其他/数据)
+    document.querySelectorAll<HTMLElement>('#settingsmodal .stab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('#settingsmodal .stab').forEach((b) => b.classList.remove('active'));
+        tab.classList.add('active');
+        const key = tab.dataset.tab ?? 'game';
+        document.querySelectorAll<HTMLElement>('#settingsmodal [data-tab]').forEach((el) => {
+          el.classList.toggle('active', el.dataset.tab === key);
+        });
+      });
+    });
+    document.getElementById('talentreset')?.addEventListener('click', () => this.resetTalents());
+    // 默认显示“游戏”页
+    document.querySelectorAll('#settingsmodal [data-tab="game"]').forEach((el) => el.classList.add('active'));
     (document.getElementById('soundtoggle') as HTMLInputElement).addEventListener('change', (e) => {
       const on = (e.target as HTMLInputElement).checked;
       this.setSoundLabel(on);
@@ -230,7 +243,7 @@ export class Ui {
 
   setAccountChip(name: string, level: number, kills: number): void {
     document.getElementById('chipname')!.textContent = name;
-    document.getElementById('chiplevel')!.textContent = `Lv ${level} · 击杀 ${kills}`;
+    document.getElementById('chiplevel')!.textContent = `等级 ${level} · 击杀 ${kills}`;
     document.getElementById('accountchip')!.classList.remove('hidden');
     const cv = document.getElementById('accavatar') as HTMLCanvasElement;
     const c = cv.getContext('2d')!;
@@ -267,7 +280,7 @@ export class Ui {
       const probe = this.serverProbes.get(server.id);
       const statusHtml =
         probe?.status === 'online'
-          ? `<span class="sstatus online">在线 ${probe.ms ?? '?'}ms</span>`
+          ? `<span class="sstatus online">在线 ${probe.ms ?? '?'} 毫秒</span>`
           : probe?.status === 'offline'
             ? `<span class="sstatus offline">离线</span>`
             : `<span class="sstatus">检测中…</span>`;
@@ -459,6 +472,34 @@ export class Ui {
       opt.textContent = '背包空空如也';
       this.craftSelect.appendChild(opt);
     }
+    // 下方卡片网格:点击即选中对应花瓣(对齐实机合成面板)
+    const gridEl = document.getElementById('craftgrid');
+    if (gridEl) {
+      gridEl.innerHTML = '';
+      for (const key of keys) {
+        const [id, rarityS] = key.split(':');
+        const rarity = Number(rarityS);
+        const cell = document.createElement('div');
+        cell.className = 'craftcell';
+        cell.style.background = RARITY_COLORS[rarity] ?? '#8a8f95';
+        const cv = document.createElement('canvas');
+        cv.width = 28;
+        cv.height = 28;
+        drawPetalIcon(cv.getContext('2d')!, id, 14, 14, 11, rarity);
+        const nm = document.createElement('span');
+        nm.textContent = getPetal(id).name;
+        const n = document.createElement('span');
+        n.className = 'n';
+        n.textContent = String(counts.get(key));
+        cell.append(cv, nm, n);
+        cell.title = `${getPetal(id).name}·${rarityName(rarity)} ×${counts.get(key)}`;
+        cell.addEventListener('click', () => {
+          this.craftSelect.value = key;
+          this.refreshCraftInfo();
+        });
+        gridEl.appendChild(cell);
+      }
+    }
     this.refreshCraftInfo();
   }
 
@@ -468,8 +509,18 @@ export class Ui {
     const c = this.craftPreview.getContext('2d')!;
     c.clearRect(0, 0, this.craftPreview.width, this.craftPreview.height);
     if (!val || !val.includes(':')) {
-      this.craftInfo.textContent = '选择要合成的花瓣';
+      this.craftInfo.textContent = '先收集 5 片相同花瓣';
       this.craftGo.disabled = true;
+      // 空状态也画出 5 个合成槽,对齐实机面板
+      for (let i = 0; i < CRAFT_INPUT; i++) {
+        c.fillStyle = 'rgba(120,80,40,0.35)';
+        c.strokeStyle = 'rgba(60,38,18,0.6)';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.roundRect(30 + i * 48, 4, 38, 46, 4);
+        c.fill();
+        c.stroke();
+      }
       return;
     }
     const [id, rarityS] = val.split(':');
@@ -556,8 +607,8 @@ export class Ui {
         if (s) {
           drawPetalIcon(c, s.id, 22, 21, 15, s.rarity);
           el.style.background = RARITY_COLORS[s.rarity] ?? '#8a8f95';
-          // 原版槽底显示稀有度名(Common/Unusual...),不是花瓣名
-          label.textContent = RARITY_EN[s.rarity] ?? rarityName(s.rarity);
+          // 槽底显示稀有度名称,不混英文
+          label.textContent = rarityName(s.rarity);
           el.title = `${getPetal(s.id).name} · ${rarityName(s.rarity)}(${Math.round(s.hpPct * 100)}% 耐久)`;
           if (prev[i] !== curr[i] && !el.classList.contains('pop')) {
             el.classList.remove('pop');
@@ -600,7 +651,7 @@ export class Ui {
     const hudName = document.getElementById('hudname');
     if (hudName) hudName.textContent = self.name;
     const hudLvl = document.getElementById('hudlvl');
-    if (hudLvl) hudLvl.textContent = `Lvl ${self.level} Flower`;
+    if (hudLvl) hudLvl.textContent = `等级 ${self.level} · 花朵`;
     const hudXp = document.getElementById('hudxp');
     if (hudXp) hudXp.style.width = `${self.xpNeed > 0 ? Math.min(100, (self.xp / self.xpNeed) * 100) : 0}%`;
     if (!this.hudAvatarDrawn) {
@@ -766,7 +817,7 @@ export class Ui {
       n.textContent = name;
       const l = document.createElement('span');
       l.className = 'plvl';
-      l.textContent = `Lv ${level}`;
+      l.textContent = `等级 ${level}`;
       meta.append(n, l);
       row.append(cv, meta);
       this.playerList.appendChild(row);
@@ -784,7 +835,7 @@ export class Ui {
 
   setLatency(ms: number): void {
     const el = document.getElementById('pingspan');
-    if (el) el.textContent = ms > 0 ? `${ms}ms` : '';
+    if (el) el.textContent = ms > 0 ? `${ms} 毫秒` : '';
   }
 
   /** 小地图区域名(进入 PvP 区时提示) */
@@ -904,8 +955,11 @@ export class Ui {
     const grid = document.getElementById('invgrid');
     if (!grid || !this.self) return;
     grid.innerHTML = '';
+    const searchEl = document.getElementById('invsearch') as HTMLInputElement | null;
+    const keyword = (searchEl?.value ?? '').trim().toLowerCase();
     const byRarity = new Map<number, Map<string, number>>();
     for (const it of this.self.inv) {
+      if (keyword && !getPetal(it.id).name.toLowerCase().includes(keyword)) continue;
       let m = byRarity.get(it.rarity);
       if (!m) {
         m = new Map();
@@ -920,7 +974,7 @@ export class Ui {
       group.className = 'invgroup';
       const head = document.createElement('h4');
       const total = [...m.values()].reduce((a, b) => a + b, 0);
-      head.textContent = `${RARITY_EN[r] ?? rarityName(r)} · ${total}`;
+      head.textContent = `${rarityName(r)} · ${total}`;
       const rows = document.createElement('div');
       rows.className = 'invrows';
       for (const [id, count] of m) {
@@ -931,10 +985,16 @@ export class Ui {
         cv.width = 40;
         cv.height = 40;
         drawPetalIcon(cv.getContext('2d')!, id, 20, 20, 14, r);
+        const pname = document.createElement('span');
+        pname.className = 'pname';
+        pname.textContent = getPetal(id).name;
+        const prar = document.createElement('span');
+        prar.className = 'prar';
+        prar.textContent = rarityName(r);
         const n = document.createElement('span');
         n.className = 'n';
         n.textContent = String(count);
-        cell.append(cv, n);
+        cell.append(cv, pname, prar, n);
         cell.title = `${getPetal(id).name}·${rarityName(r)} ×${count}(点击装备)`;
         cell.addEventListener('click', () => this.equipById(id, r));
         rows.appendChild(cell);
@@ -942,7 +1002,36 @@ export class Ui {
       group.append(head, rows);
       grid.appendChild(group);
     }
-    if (!rarities.length) {
+    // 已装备的花瓣也列入背包(与实机一致),标记为装备中
+    const equipped = this.self.slotList.filter(Boolean) as { id: string; rarity: number }[];
+    if (equipped.length) {
+      const group = document.createElement('div');
+      group.className = 'invgroup';
+      const head = document.createElement('h4');
+      head.textContent = `已装备 · ${equipped.length}`;
+      const rows = document.createElement('div');
+      rows.className = 'invrows';
+      for (const s of equipped) {
+        const cell = document.createElement('div');
+        cell.className = 'invcell';
+        cell.style.background = RARITY_COLORS[s.rarity] ?? '#8a8f95';
+        const cv = document.createElement('canvas');
+        cv.width = 32;
+        cv.height = 32;
+        drawPetalIcon(cv.getContext('2d')!, s.id, 16, 16, 12, s.rarity);
+        const pname = document.createElement('span');
+        pname.className = 'pname';
+        pname.textContent = getPetal(s.id).name;
+        const prar = document.createElement('span');
+        prar.className = 'prar';
+        prar.textContent = '装备中';
+        cell.append(cv, pname, prar);
+        rows.appendChild(cell);
+      }
+      group.append(head, rows);
+      grid.appendChild(group);
+    }
+    if (!rarities.length && !equipped.length) {
       const empty = document.createElement('div');
       empty.className = 'fhint';
       empty.textContent = '背包是空的,去打怪捡花瓣吧';
@@ -961,15 +1050,39 @@ export class Ui {
   }
 
   private refreshTalents(): void {
-    const tree = document.getElementById('talenttree');
-    if (!tree) return;
-    tree.innerHTML = '';
+    const nodesEl = document.getElementById('talentnodes');
+    if (!nodesEl) return;
+    nodesEl.innerHTML = '';
+    const pos: Record<string, [number, number]> = {
+      speed: [210, 46], magnet: [105, 128], heal: [315, 128], hp: [88, 250], dmg: [332, 250],
+    };
+    const links: [string, string][] = [
+      ['speed', 'magnet'], ['speed', 'heal'], ['magnet', 'heal'],
+      ['magnet', 'hp'], ['heal', 'dmg'], ['hp', 'dmg'],
+    ];
+    const svg = document.getElementById('talentlinks');
+    if (svg) {
+      svg.innerHTML = '';
+      for (const [a, b] of links) {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', String(pos[a][0]));
+        line.setAttribute('y1', String(pos[a][1]));
+        line.setAttribute('x2', String(pos[b][0]));
+        line.setAttribute('y2', String(pos[b][1]));
+        line.setAttribute('stroke', '#7d2b2b');
+        line.setAttribute('stroke-width', '5');
+        line.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(line);
+      }
+    }
     for (const t of TALENTS) {
       const lv = this.talents[t.id] ?? 0;
       const cost = t.baseCost + lv;
       const maxed = lv >= t.max;
       const node = document.createElement('div');
       node.className = `tnode${maxed ? ' maxed' : ''}${!maxed && this.tp < cost ? ' poor' : ''}`;
+      node.style.left = `${pos[t.id][0]}px`;
+      node.style.top = `${pos[t.id][1]}px`;
       const cv = document.createElement('canvas');
       cv.width = 54;
       cv.height = 54;
@@ -979,7 +1092,7 @@ export class Ui {
       name.textContent = `${t.name} ${lv}/${t.max}`;
       const cst = document.createElement('span');
       cst.className = 'tc';
-      cst.textContent = maxed ? '已满级' : `${cost} TP`;
+      cst.textContent = maxed ? '已满级' : `${cost} 点`;
       node.append(cv, name, cst);
       node.title = t.desc;
       node.addEventListener('click', () => {
@@ -993,10 +1106,25 @@ export class Ui {
         this.cb.onTalents(this.talents);
         this.toast(`天赋「${t.name}」提升到 ${cur + 1} 级`);
       });
-      tree.appendChild(node);
+      nodesEl.appendChild(node);
     }
     const tpEl = document.getElementById('tpnum');
     if (tpEl) tpEl.textContent = String(this.tp);
+  }
+
+  /** 重置天赋:返还全部已投入点数 */
+  private resetTalents(): void {
+    let refund = 0;
+    for (const t of TALENTS) {
+      const lv = this.talents[t.id] ?? 0;
+      for (let k = 0; k < lv; k++) refund += t.baseCost + k;
+    }
+    this.talents = {};
+    this.tp += refund;
+    this.saveTalents();
+    this.refreshTalents();
+    this.cb.onTalents(this.talents);
+    this.toast(`已重置天赋,返还 ${refund} 点`);
   }
 
   private buildBestiary(): void {

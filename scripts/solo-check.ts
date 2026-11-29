@@ -215,6 +215,17 @@ async function main(): Promise<void> {
     const slots = await cdp.eval(`document.querySelectorAll('#equiprow .eslot canvas').length`);
     allOk = check('花瓣槽位已渲染', typeof slots === 'number' && slots >= 5, `${slots} 个槽位`) && allOk;
 
+    const panels = (await cdp.eval(`({
+      bag: !!document.getElementById('invsearch') && !!document.getElementById('invgrid'),
+      talent: !!document.getElementById('talentlinks') && !!document.getElementById('talentreset'),
+      craft: !!document.getElementById('craftgrid'),
+      tabs: document.querySelectorAll('#settingsmodal .stab').length,
+      noSideKeys: getComputedStyle(document.getElementById('talentbar')).display === 'none'
+    })`)) as { bag: boolean; talent: boolean; craft: boolean; tabs: number; noSideKeys: boolean } | null;
+    allOk = check('背包/天赋/合成面板已按截图重做', panels?.bag === true && panels.talent === true && panels.craft === true) && allOk;
+    allOk = check('设置标签页齐全(5 个)', panels?.tabs === 5, `${panels?.tabs} 个`) && allOk;
+    allOk = check('侧边悬浮按键已收起', panels?.noSideKeys === true) && allOk;
+
     // 全内容数据层:花瓣/生物/区域清单必须铺满(防止重写时退化回旧 17 种)
     const content = (await cdp.eval(`window.__content`)) as { petals: number; mobs: number; areas: number; dungeons: number; npcs: number } | null;
     allOk = check('花瓣全量清单(>=110)', typeof content?.petals === 'number' && content.petals >= 110, `${content?.petals} 种`) && allOk;
@@ -246,8 +257,19 @@ async function main(): Promise<void> {
     allOk = check('出生点仍在花园(非生态区)', world?.spawnBiome === 'garden', String(world?.spawnBiome)) && allOk;
     allOk = check('怪物行为特性表已接入(>=15)', typeof world?.traitCoverage === 'number' && world.traitCoverage >= 15, `${world?.traitCoverage} 种`) && allOk;
 
-    // 原版手感:约 400ms 输入延迟(纯前端不注入会"过于跟手")
-    allOk = check('输入延迟≈400ms', typeof mapInfo?.inputLatency === 'number' && mapInfo.inputLatency >= 0.35 && mapInfo.inputLatency <= 0.45, `${mapInfo?.inputLatency}s`) && allOk;
+    // 手感:随机 100~250ms 输入延迟(花与箭头共用同一队列)
+    const lat = mapInfo as unknown as { inputLatencyRange?: number[]; observedLatency?: number };
+    const range = lat?.inputLatencyRange ?? [];
+    allOk = check(
+      '输入延迟范围 100~250ms',
+      range.length === 2 && Math.abs(range[0] - 0.1) < 0.001 && Math.abs(range[1] - 0.25) < 0.001,
+      range.map((v) => `${Math.round(v * 1000)}ms`).join('~'),
+    ) && allOk;
+    allOk = check(
+      '实际注入延迟在范围内',
+      typeof lat?.observedLatency === 'number' && lat.observedLatency >= 100 && lat.observedLatency <= 250,
+      `${lat?.observedLatency}ms`,
+    ) && allOk;
     const curve = mapInfo?.sizeCurve ?? [];
     const monotone = curve.length >= 4 && curve.every((v, i) => i === 0 || v > curve[i - 1]);
     allOk = check('怪物体型随稀有度单调递增', monotone, curve.map((v) => v.toFixed(1)).join(' → ')) && allOk;
@@ -267,6 +289,21 @@ async function main(): Promise<void> {
     })()`)) as { inner: number; mid: number; outer: number; far: number } | null;
     const activeZones = Object.values(zoneDist ?? {}).filter((n) => n > 0).length;
     allOk = check('分区刷怪(>=3 个半径段有怪)', activeZones >= 3, JSON.stringify(zoneDist)) && allOk;
+
+    // 碰撞箱:怪物之间不应大面积重叠
+    const overlaps = (await cdp.eval(`(() => {
+      const arr = [...window.__glorr.mobs.values()];
+      let n = 0;
+      for (let i = 0; i < arr.length; i++) {
+        for (let j = i + 1; j < arr.length; j++) {
+          const a = arr[i], b = arr[j];
+          const dx = a.x - b.x, dy = a.y - b.y;
+          if (Math.hypot(dx, dy) < (a.radius + b.radius) * 0.75) n++;
+        }
+      }
+      return n;
+    })()`)) as number;
+    allOk = check('怪物有碰撞箱(严重重叠<5)', typeof overlaps === 'number' && overlaps < 5, `${overlaps} 处`) && allOk;
 
     // 攻击/防御姿态:张开(左键)轨道放大,收拢(右键)轨道缩小,松手回常态
     // 注意:姿态由真实输入(鼠标左右键/空格/Shift)经移动消息驱动,故用事件模拟而非直接 setStance

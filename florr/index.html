@@ -51,7 +51,7 @@
       <canvas id="hudavatar" width="52" height="52"></canvas>
       <div class="hudbox">
         <div id="hudname">—</div>
-        <div class="xpwrap"><div id="hudxp"></div><span id="hudlvl">Lvl 1 Flower</span></div>
+        <div class="xpwrap"><div id="hudxp"></div><span id="hudlvl">等级 1 · 花朵</span></div>
       </div>
     </div>
 
@@ -60,7 +60,7 @@
     <div id="questbox"><b>深入花园</b><span>探索四角特殊房间与左上螺旋</span></div>
     <div id="mapwrap">
       <canvas id="minimap" width="152" height="152"></canvas>
-      <div id="zonename"><span id="zonetext">Garden</span><span id="pingspan"></span></div>
+      <div id="zonename"><span id="zonetext">花园</span><span id="pingspan"></span></div>
     </div>
 
     <div id="petalbar">
@@ -102,17 +102,24 @@
   <div id="invmodal" class="fmodal hidden">
     <div class="fpanel">
       <div class="fhead"><span>背包</span><span class="fsub" id="invcount">0 片</span><button class="fclose" data-close="invmodal">✕</button></div>
-      <div class="fbody"><div id="invgrid"></div></div>
+      <div class="fbody">
+        <input id="invsearch" maxlength="16" placeholder="拖动花瓣进行装备" autocomplete="off" />
+        <div id="invgrid"></div>
+      </div>
     </div>
   </div>
 
   <!-- ============ 天赋 ============ -->
   <div id="talentmodal" class="fmodal hidden">
     <div class="fpanel">
-      <div class="fhead"><span>天赋</span><span class="fsub">TP <b id="tpnum">0</b></span><button class="fclose" data-close="talentmodal">✕</button></div>
+      <div class="fhead"><span>天赋</span><span class="fsub">天赋点 <b id="tpnum">0</b></span><button class="fclose" data-close="talentmodal">✕</button></div>
       <div class="fbody">
-        <div id="talenttree"></div>
-        <div class="fhint">升级获得天赋点(尾数 5 额外 +1,尾数 0 额外 +9)。点击节点消耗 TP 永久强化。</div>
+        <div id="talenttree">
+          <svg id="talentlinks" viewBox="0 0 420 330"></svg>
+          <div id="talentnodes"></div>
+          <button id="talentreset" title="返还全部天赋点">重置</button>
+        </div>
+        <div class="fhint">升级获得天赋点(尾数 5 额外 +1,尾数 0 额外 +9)。点击节点消耗天赋点永久强化。</div>
       </div>
     </div>
   </div>
@@ -134,6 +141,8 @@
       <div class="crow"><select id="craftselect"></select></div>
       <div class="crow" id="craftinfo">选择要合成的花瓣</div>
       <div class="crow"><canvas id="craftpreview" width="250" height="56"></canvas></div>
+      <div class="crow" style="font-size:11px;font-weight:800;">5 片相同花瓣合成更高品质</div>
+      <div id="craftgrid"></div>
       <div class="crow">
         <button id="craftgo" class="greenbtn" disabled>合成</button>
         <button id="craftclose" class="ghostbtn">关闭</button>
@@ -144,25 +153,37 @@
   <!-- ============ 设置弹窗 ============ -->
   <div id="settingsmodal" class="hidden">
     <div class="modalbox">
-      <div class="mtitle">设置</div>
+      <div class="mtitle"><span>设置</span><button class="sclose" id="settingsclose" title="关闭">✕</button></div>
       <div class="stabbar">
-        <button class="stab active">游戏</button><button class="stab">图像</button><button class="stab">控制</button><button class="stab">其他</button><button class="stab">Data</button>
+        <button class="stab active" data-tab="game">游戏</button><button class="stab" data-tab="graphics">图像</button><button class="stab" data-tab="controls">控制</button><button class="stab" data-tab="other">其他</button><button class="stab" data-tab="data">数据</button>
       </div>
-      <div class="sgroup">服务器</div>
-      <div id="serverlist"></div>
-      <div class="sgroup">音效</div>
-      <label class="scheck"><input type="checkbox" id="soundtoggle" checked /> 开启音效</label>
-      <div class="sgroup">游戏</div>
-      <label class="scheck"><input type="checkbox" /> 自动加入队伍</label>
-      <label class="scheck"><input type="checkbox" checked /> 接收小队邀请</label>
-      <label class="scheck"><input type="checkbox" /> 隐藏其他人的花瓣</label>
-      <label class="scheck"><input type="checkbox" /> 自动装备掉落物</label>
-      <div id="adminlinkrow" class="hidden">
+      <div class="sgroup" data-tab="game">服务器</div>
+      <div id="serverlist" data-tab="game"></div>
+      <div class="sgroup" data-tab="game">音效</div>
+      <label class="scheck" data-tab="game"><input type="checkbox" id="soundtoggle" checked /> 开启音效</label>
+      <div class="sgroup" data-tab="game">游戏</div>
+      <label class="scheck" data-tab="game"><input type="checkbox" /> 自动加入队伍</label>
+      <label class="scheck" data-tab="game"><input type="checkbox" checked /> 接收小队邀请</label>
+      <label class="scheck" data-tab="game"><input type="checkbox" /> 隐藏其他人的花瓣</label>
+      <label class="scheck" data-tab="game"><input type="checkbox" /> 自动装备掉落物</label>
+      <div class="sgroup" data-tab="graphics">画面</div>
+      <label class="srow-field" data-tab="graphics"><span>画质</span><select><option>流畅</option><option selected>标准</option><option>精细</option></select></label>
+      <label class="scheck" data-tab="graphics"><input type="checkbox" checked /> 显示花瓣轨迹</label>
+      <label class="scheck" data-tab="graphics"><input type="checkbox" /> 减少粒子效果</label>
+      <div class="sgroup" data-tab="controls">控制</div>
+      <label class="srow-field" data-tab="controls"><span>移动</span><select><option selected>鼠标跟随</option><option>方向键</option></select></label>
+      <label class="scheck" data-tab="controls"><input type="checkbox" checked /> 左键展开攻击</label>
+      <label class="scheck" data-tab="controls"><input type="checkbox" checked /> 右键收拢防御</label>
+      <div class="sgroup" data-tab="other">语言与区服</div>
+      <label class="srow-field" data-tab="other"><span>语言</span><select><option selected>简体中文</option></select></label>
+      <label class="srow-field" data-tab="other"><span>区服</span><select><option selected>国服</option><option>国际服</option></select></label>
+      <div class="sgroup" data-tab="other">其他</div>
+      <label class="scheck" data-tab="other"><input type="checkbox" /> 显示帧率</label>
+      <div id="adminlinkrow" class="hidden" data-tab="data">
         <a id="adminlink" href="/admin" target="_blank" rel="noopener" class="ghostbtn">打开管理后台</a>
       </div>
-      <div class="crow">
-        <button id="settingsclose" class="ghostbtn">关闭</button>
-      </div>
+      <div class="sgroup" data-tab="data">数据</div>
+      <div data-tab="data" style="color:#3a4038;font-size:11px;line-height:1.6;">存档保存在本机浏览器中;删除浏览器数据会丢失进度。</div>
     </div>
   </div>
 
@@ -247,7 +268,7 @@
     <div id="serverpanel">
       <div class="sp-hd">周边人数:0 · 掉落概率:100.00%</div>
       <div class="sp-row"><span>You're <b>Online</b></span><span>US <b>--</b> EU <b>--</b></span></div>
-      <div class="sp-row"><span>AS <b>--</b> Code <b>262r</b></span><span>FPS <b>60</b> Ping <b>0ms</b></span></div>
+      <div class="sp-row"><span>帧率 <b>60</b> · 延迟 <b>0 毫秒</b></span></div>
     </div>
     <div id="copyright">© 2026 M28 Games · glorr community</div>
   </div>

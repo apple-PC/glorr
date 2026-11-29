@@ -162,7 +162,8 @@ export const BIOMES: Biome[] = [
   },
   {
     id: 'factory', name: '工厂', en: 'Factory', x0: 1550, y0: 1450, x1: 3050, y1: 3050,
-    species: ['crab_mecha', 'spider_mecha', 'wasp_mecha', 'barrel'],
+    // 暂不刷机械蜘蛛:现有矢量画法过于粗糙,等重画后再放回
+    species: ['crab_mecha', 'wasp_mecha', 'barrel'],
     rarityW: [6, 16, 28, 26, 16, 6, 2], ground: '#7d8790', line: 'rgba(30,36,42,0.55)',
   },
 ];
@@ -256,7 +257,7 @@ export function randomSpawnPoint(zoneId?: string): { x: number; y: number; zone:
     }
     if (!walkable(x, y)) continue;
     if (blocked(x, y, 26)) continue;
-    if (Math.hypot(x - PLAYER_SPAWN[0], y - PLAYER_SPAWN[1]) < 420) continue;
+    if (Math.hypot(x - PLAYER_SPAWN[0], y - PLAYER_SPAWN[1]) < 700) continue;
     return { x, y, zone: zoneSel };
   }
   return null;

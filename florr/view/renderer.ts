@@ -1,12 +1,12 @@
 // glorr 世界渲染:背景 / 实体 / 粒子 / 浮动文字
-import { DROP_DESPAWN, RARITY_COLORS } from '@/data/rules';
+import { DROP_DESPAWN, RARITY_COLORS, rarityName, textOn } from '@/data/rules';
 import { BIOMES, GARDEN_HALF, LAKE } from '@/sim/geometry';
 import { getGardenCanvas } from '@/view/garden';
 import { MOBS } from '@/data/mobs';
 import { getPetal, orbitRadius, rotationSpeed } from '@/data/petals';
 import type { Camera } from '@/view/camera';
 import type { GameConn } from '@/sim/conn';
-import { drawDirectionArrow, drawFlower, drawMob, drawPetal } from '@/view/sprites';
+import { drawDirectionArrow, drawFlower, drawMob, drawPetal, drawPetalIcon } from '@/view/sprites';
 import { clamp, lerp, smoothstep, TAU } from '@/sim/math';
 
 export interface SelfView {
@@ -189,17 +189,32 @@ export class Renderer {
       let alpha = 1;
       if (Number.isFinite(limit) && age > limit - 2) alpha = clamp((limit - age) / 2, 0, 1);
       if (alpha <= 0) continue;
-      // 稀有度光晕
-      if (rarity >= 2) {
-        ctx.save();
-        ctx.globalAlpha = 0.25 * alpha;
-        ctx.fillStyle = RARITY_COLORS[rarity];
-        ctx.beginPath();
-        ctx.arc(rx, ry, 13 + Math.sin(time * 4 + rx) * 2, 0, TAU);
-        ctx.fill();
-        ctx.restore();
-      }
-      drawPetal(ctx, e.petalId, rx, ry, 11, -Math.PI / 2, rarity, alpha);
+      // 掉落物 = 稀有度底色的方形卡片(图标 + 名称 + 品质),轻微呼吸
+      const def = getPetal(e.petalId);
+      const bg = RARITY_COLORS[rarity] ?? '#8a8f95';
+      const fg = textOn(bg);
+      const breath = 1 + 0.05 * Math.sin(time * 3 + rx * 0.01 + ry * 0.007);
+      const S = 78;
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.scale(breath, breath);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-S / 2, -S / 2, S, S, 5);
+      ctx.fill();
+      ctx.stroke();
+      drawPetalIcon(ctx, e.petalId, 0, -12, 22, rarity);
+      ctx.fillStyle = fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 14px system-ui, sans-serif';
+      ctx.fillText(def.name.length > 4 ? def.name.slice(0, 4) : def.name, 0, 15);
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.fillText(rarityName(rarity), 0, 30);
+      ctx.restore();
     }
 
     // 怪物
@@ -291,7 +306,7 @@ export class Renderer {
     }
 
     // 朝向箭头(花朵下方,指示移动方向)
-    drawDirectionArrow(ctx, self.x, self.y, self.ang, 0.9);
+    drawDirectionArrow(ctx, self.x, self.y, self.ang, 0.6);
 
     // 自己(最上层)
     this.drawPlayerWithPetals(ctx, self.x, self.y, self.ang, '', self.hpPct, net.self?.slotList ?? [], time, true, self.invuln ? 1 : 0, self.slotAngles, net.stanceScale());
@@ -323,23 +338,23 @@ export class Renderer {
       // 原版所有花瓣都有回收动画,远程只是更明显(有明确装填时间)
       const cd = s.cdPct ?? 0;
       let radius = orbit;
-      let size = 12;
+      let size = 9;
       let alpha = (s.hpPct ?? 1) < 0.35 ? 0.55 + (s.hpPct ?? 1) : 1;
       if (s.broken) {
         radius = orbit * 0.12;
-        size = 7;
+        size = 5;
         alpha = 0.28;
       } else if (cd > 0.001 && (def.kind === 'ranged' || def.reload > 0)) {
         const grow = smoothstep(((1 - cd) - 0.62) / 0.38);
         radius = orbit * (0.2 + 0.8 * grow);
-        size = 12 * (0.62 + 0.38 * grow);
+        size = 9 * (0.62 + 0.38 * grow);
         alpha *= 0.5 + 0.5 * grow;
       }
       const px = x + Math.cos(angle) * radius;
       const py = y + Math.sin(angle) * radius;
       drawPetal(ctx, s.id, px, py, size, angle, s.rarity, alpha);
     }
-    drawFlower(ctx, x, y, 22, ang, {
+    drawFlower(ctx, x, y, 18, ang, {
       invuln: invulnFlag > 0,
       name: name || undefined,
       hpPct,
