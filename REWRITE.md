@@ -89,8 +89,8 @@ florr/
 |------|---------|---------|
 | 稀有度 | 10 级：Common→Unusual→Rare→Epic→Legendary→Mythic→Ultra→Super→Eternal/Unique；属性 3^i | ✅ 数据齐 |
 | 花瓣 | 约 119 种；官方分 6 类：Multihit / Singlehit / Ranged / Summoner / Healing / Tanking | 🟡 全量清单已录入，机制逐项补 |
-| 生物 | 约 70 种（蚂蚁系/蜂系/甲虫系/蜈蚣系/沙漠系/海洋系/Hel 系/Mecha 系） | 🟡 全量清单已录入，数值待校准 |
-| 区域 | Garden / Desert / Ocean / Jungle / Hel / Crystal Room；地下城 Ant Hell / Sewers / Factory / Pyramid / Rift | 🟡 结构已建，Garden 可玩 |
+| 生物 | 约 70 种（蚂蚁系/蜂系/甲虫系/蜈蚣系/沙漠系/海洋系/Hel 系/Mecha 系） | 🟡 全量清单已录入；18 种行为特性（冲锋/召唤/分裂/再生/中毒/放风筝）已由 `MOB_TRAITS` 数据驱动，数值待校准 |
+| 区域 | Garden / Desert / Ocean / Jungle / Hel / Crystal Room；地下城 Ant Hell / Sewers / Factory / Pyramid / Rift | 🟡 单张方形地图内 Garden + 沙漠/海洋/下水道/工厂四生态区可玩；独立地图与传送门待做 |
 | 特殊 NPC | Trader（沙漠）、Target Dummy（丛林）、Oracle（海洋）、Titan（丛林，锻唯一） | ⬜ 待做 |
 | 槽位 | `min(5 + 最高稀有度等级, 10)` | ✅ |
 | 合成 | 5 合 1，成功率 64/32/16/8/4/2/1/0.1%，失败损失 1-4 | ✅ |
@@ -139,3 +139,4 @@ florr/
 | 日期 | 改动 |
 |------|------|
 | 2026-11-07 | v2 初稿：经验契约、资产复用清单、全内容清单、分层架构、阶段路线 |
+| 2026-11-29 | B/C 阶段局部推进：四角生态分区 + 数据驱动怪物特性 + 花瓣回收/追踪弹道；同步更新系统状态表 |
