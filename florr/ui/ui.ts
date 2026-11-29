@@ -440,12 +440,20 @@ export class Ui {
   }
 
   toggleCraft(): void {
-    this.craftModal.classList.toggle('hidden');
-    if (!this.craftModal.classList.contains('hidden')) this.refreshCraftOptions();
+    const open = this.craftModal.classList.contains('hidden');
+    // 合成与背包/天赋/图鉴互斥:打开一个自动关掉另一个
+    this.showModal(open ? 'craft' : null);
+    if (open) this.refreshCraftOptions();
   }
 
   closeCraft(): void {
     this.craftModal.classList.add('hidden');
+  }
+
+  /** 任一面板/设置窗打开?主循环据此只停玩家输入(世界照常运行) */
+  anyModalOpen(): boolean {
+    return [this.invModal, this.talentModal, this.bestModal, this.craftModal, this.settingsModal]
+      .some((el) => !el.classList.contains('hidden'));
   }
 
   private refreshCraftOptions(): void {
@@ -916,28 +924,28 @@ export class Ui {
     return gain;
   }
 
-  private showModal(which: 'inv' | 'tal' | 'best' | null): void {
+  /** 四个面板互斥显示,再按同一个键即关闭(which=null) */
+  private showModal(which: 'inv' | 'tal' | 'best' | 'craft' | null): void {
     this.invModal.classList.toggle('hidden', which !== 'inv');
     this.talentModal.classList.toggle('hidden', which !== 'tal');
     this.bestModal.classList.toggle('hidden', which !== 'best');
+    this.craftModal.classList.toggle('hidden', which !== 'craft');
+    if (which === 'inv') this.buildInventory();
+    else if (which === 'tal') this.refreshTalents();
+    else if (which === 'best') this.buildBestiary();
+    else if (which === 'craft') this.refreshCraftOptions();
   }
 
   toggleInventory(): void {
-    const open = this.invModal.classList.contains('hidden');
-    this.showModal(open ? 'inv' : null);
-    if (open) this.buildInventory();
+    this.showModal(this.invModal.classList.contains('hidden') ? 'inv' : null);
   }
 
   toggleTalents(): void {
-    const open = this.talentModal.classList.contains('hidden');
-    this.showModal(open ? 'tal' : null);
-    if (open) this.refreshTalents();
+    this.showModal(this.talentModal.classList.contains('hidden') ? 'tal' : null);
   }
 
   toggleBestiary(): void {
-    const open = this.bestModal.classList.contains('hidden');
-    this.showModal(open ? 'best' : null);
-    if (open) this.buildBestiary();
+    this.showModal(this.bestModal.classList.contains('hidden') ? 'best' : null);
   }
 
   closeAllPanels(): void {

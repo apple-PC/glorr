@@ -226,6 +226,44 @@ async function main(): Promise<void> {
     allOk = check('设置标签页齐全(5 个)', panels?.tabs === 5, `${panels?.tabs} 个`) && allOk;
     allOk = check('侧边悬浮按键已收起', panels?.noSideKeys === true) && allOk;
 
+    // 面板快捷键: Z 背包 / X 天赋 / C 合成,互斥切换且再按一次关闭
+    const key = (k: string) => `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }))`;
+    const visible = (id: string) => `!document.getElementById('${id}').classList.contains('hidden')`;
+    const panelKeys = [
+      { k: 'z', id: 'invmodal', label: 'Z 背包' },
+      { k: 'x', id: 'talentmodal', label: 'X 天赋' },
+      { k: 'c', id: 'craftmodal', label: 'C 合成' },
+    ];
+    for (const p of panelKeys) {
+      await cdp.eval(key(p.k));
+      const opened = await cdp.eval(visible(p.id));
+      allOk = check(`${p.label} 键可打开`, opened === true) && allOk;
+      const others = panelKeys.filter((o) => o.id !== p.id);
+      const oc = (await cdp.eval(`(${others.map((o) => visible(o.id)).join(' || ')}) === false`)) as boolean;
+      allOk = check(`${p.label} 打开时其他面板关闭`, oc === true) && allOk;
+    }
+    // 面板打开时世界仍在跑,只有玩家输入归零
+    const mobExpr2 = `(() => { const m=[...window.__glorr.ents.values()].find(e=>e.kind==='m'); return m?[Math.round(m.x*10)/10,Math.round(m.y*10)/10]:null; })()`;
+    const mB = await cdp.eval(mobExpr2);
+    await new Promise((r) => setTimeout(r, 700));
+    const mA = await cdp.eval(mobExpr2);
+    allOk = check('面板打开时世界仍在运行(不冻结)', JSON.stringify(mB) !== JSON.stringify(mA), `${mB} → ${mA}`) && allOk;
+    await cdp.eval(key('c'));
+    const allClosed = (await cdp.eval(`['invmodal','talentmodal','bestmodal','craftmodal'].every(id=>document.getElementById(id).classList.contains('hidden'))`)) as boolean;
+    allOk = check('再按一次同一键可关闭面板', allClosed === true) && allOk;
+
+    // 箭头头实时追踪鼠标:把指针移到另一侧,立刻读取调试探针里的 pointerAng
+    const setMouse = (x: number, y: number) =>
+      `(() => { const o={clientX:${x},clientY:${y},bubbles:true}; window.dispatchEvent(new MouseEvent('mousemove',o)); window.dispatchEvent(new PointerEvent('pointermove',o)); return true; })()`;
+    await cdp.eval(setMouse(1400, 300));
+    await new Promise((r) => setTimeout(r, 120));
+    const angA = await cdp.eval(`window.__map.pointerAng`);
+    await cdp.eval(setMouse(200, 800));
+    await new Promise((r) => setTimeout(r, 120));
+    const angB = await cdp.eval(`window.__map.pointerAng`);
+    const angDelta = Math.abs(Math.atan2(Math.sin((angB as number) - (angA as number)), Math.cos((angB as number) - (angA as number))));
+    allOk = check('箭头头实时追踪鼠标(不受延迟影响)', typeof angA === 'number' && typeof angB === 'number' && angDelta > 0.5, `Δ${angDelta.toFixed(2)}rad`) && allOk;
+
     // 全内容数据层:花瓣/生物/区域清单必须铺满(防止重写时退化回旧 17 种)
     const content = (await cdp.eval(`window.__content`)) as { petals: number; mobs: number; areas: number; dungeons: number; npcs: number } | null;
     allOk = check('花瓣全量清单(>=110)', typeof content?.petals === 'number' && content.petals >= 110, `${content?.petals} 种`) && allOk;

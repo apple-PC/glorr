@@ -57,7 +57,7 @@ const ui = new Ui(sim, {
 // 会话状态(仅表现层)
 // ---------------------------------------------------------------------------
 const self = {
-  x: 0, y: 0, ang: -Math.PI / 2,
+  x: 0, y: 0, ang: -Math.PI / 2, pointerAng: -Math.PI / 2,
   hpPct: 1, invuln: false,
   slotAngles: Array.from({ length: MAX_SLOTS }, () => Math.random() * TAU),
 };
@@ -227,13 +227,15 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (ui.isChatFocused()) return;
-  if (running && (e.key === 'b' || e.key === 'B')) { ui.toggleInventory(); return; }
-  if (running && (e.key === 't' || e.key === 'T')) { ui.toggleTalents(); return; }
-  if (running && (e.key === 'f' || e.key === 'F')) { ui.toggleCraft(); return; }
+  // 面板快捷键:背包 Z / 天赋 X / 合成 C(再按一次或打开别的自动关闭)
+  if (running && (e.key === 'z' || e.key === 'Z')) { ui.toggleInventory(); return; }
+  if (running && (e.key === 'x' || e.key === 'X')) { ui.toggleTalents(); return; }
+  if (running && (e.key === 'c' || e.key === 'C')) { ui.toggleCraft(); return; }
   if (running && (e.key === 'v' || e.key === 'V')) { ui.toggleBestiary(); return; }
-  if (e.key === 'z' || e.key === 'Z') { useTalent('speed'); return; }
-  if (e.key === 'x' || e.key === 'X') { useTalent('magnet'); return; }
-  if (e.key === 'c' || e.key === 'C') { useTalent('heal'); return; }
+  // 技能键避让面板:加速 Q / 磁铁 E / 治疗 R
+  if (e.key === 'q' || e.key === 'Q') { useTalent('speed'); return; }
+  if (e.key === 'e' || e.key === 'E') { useTalent('magnet'); return; }
+  if (e.key === 'r' || e.key === 'R') { useTalent('heal'); return; }
   if (e.key === 'Enter') { e.preventDefault(); ui.focusChat(); return; }
   if (/^[0-9]$/.test(e.key)) {
     ui.equipEntry(e.key === '0' ? 9 : Number(e.key) - 1);
@@ -255,7 +257,13 @@ function frame(): void {
   const s = sim.self;
   const selfEnt = sim.selfEnt();
   const chatFocused = ui.isChatFocused();
-  const settingsOn = settingsOpen();
+  const settingsOn = ui.anyModalOpen();
+
+  // 箭头头实时追踪鼠标(不走输入延迟);花朵/花瓣仍走延迟队列
+  const [mx, my] = camera.screenToWorld(input.mouseX, input.mouseY);
+  const mdx = mx - self.x;
+  const mdy = my - self.y;
+  if (Math.hypot(mdx, mdy) * camera.zoom > 14) self.pointerAng = Math.atan2(mdy, mdx);
 
   inputAcc += dt;
   if (inputAcc >= 0.05 && s && !s.dead && !chatFocused) {
@@ -282,7 +290,7 @@ function frame(): void {
     for (let k = 0; k < active.length; k++) {
       self.slotAngles[active[k].i] = ((k / active.length) * TAU + phase) % TAU;
     }
-    // 方向箭头与姿态走同一条延迟队列:玩家看到的箭头不会比花瓣先动
+    // 花朵朝向走延迟队列;箭头头单独由 self.pointerAng 实时追踪鼠标
     self.ang = sim.appliedMoveAng;
     self.hpPct = s.maxHp > 0 ? s.hp / s.maxHp : 0;
     self.invuln = s.invuln > 0;
@@ -291,7 +299,7 @@ function frame(): void {
 
   particles.update(dt);
   renderer.draw(ctx, dpr, camera, sim, {
-    x: self.x, y: self.y, ang: self.ang,
+    x: self.x, y: self.y, ang: self.ang, pointerAng: self.pointerAng,
     hpPct: self.hpPct, invuln: self.invuln, slotAngles: self.slotAngles,
   }, now / 1000, particles);
   ui.tickSlots();
@@ -361,6 +369,8 @@ g.__map = {
   inputLatency: INPUT_LATENCY,
   inputLatencyRange: [INPUT_LATENCY_MIN, INPUT_LATENCY_MAX],
   observedLatency: sim.lastLatencyMs,
+  get pointerAng() { return self.pointerAng; },
+  get movedAng() { return self.ang; },
   sizeCurve: [0, 1, 2, 3, 4].map((r) => mobRadius(30, r)),
   biomes: BIOMES.map((b) => ({ id: b.id, name: b.name, species: b.species.length })),
   rarityWeights: {

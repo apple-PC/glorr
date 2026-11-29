@@ -13,6 +13,8 @@ export interface SelfView {
   x: number;
   y: number;
   ang: number;
+  /** 鼠标实时指向角:箭头头始终追踪鼠标,不受移动延迟影响 */
+  pointerAng: number;
   hpPct: number;
   invuln: boolean;
   slotAngles: number[];
@@ -306,7 +308,7 @@ export class Renderer {
     }
 
     // 朝向箭头(花朵下方,指示移动方向)
-    drawDirectionArrow(ctx, self.x, self.y, self.ang, 0.6);
+    drawDirectionArrow(ctx, self.x, self.y, self.pointerAng, 0.6);
 
     // 自己(最上层)
     this.drawPlayerWithPetals(ctx, self.x, self.y, self.ang, '', self.hpPct, net.self?.slotList ?? [], time, true, self.invuln ? 1 : 0, self.slotAngles, net.stanceScale());
