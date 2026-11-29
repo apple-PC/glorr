@@ -575,16 +575,32 @@ export class LocalSim implements GameConn {
         }
       }
 
-      // 接触:花瓣挡在中间时只消耗花瓣,不直接咬到花心
+      // 接触:花瓣能挡下一部分冲击,但会被磨损直至破碎;大型怪越过花瓣直接咬花心
       m.attackCd -= dt;
       // 物理分离后玩家不会与怪重叠,但贴身仍在攻击范围内
-      if (!this.dead && dist(m.x, m.y, this.x, this.y) < m.radius + C.PLAYER.radius * 1.25) {
-        if (this.petalAt(m.x, m.y, m.radius)) {
+      if (
+        !this.dead &&
+        m.attackCd <= 0 &&
+        dist(m.x, m.y, this.x, this.y) < m.radius + C.PLAYER.radius * 1.25
+      ) {
+        m.attackCd = 0.9;
+        const blocker = this.petalAt(m.x, m.y, m.radius);
+        const biteThrough = m.radius >= 56 || m.rarity >= 4;
+        if (blocker && !biteThrough) {
+          // 原版怪物撞花瓣会消耗耐久,破碎后退出轨道并冷却再生
+          const hitDef = getPetal(blocker.s.id);
+          blocker.s.hp -= def.dmg * C.PLAYER.petalWear * 1.5;
+          if (blocker.s.hp <= 0) {
+            blocker.s.broken = true;
+            blocker.s.regenT = reloadFor(hitDef);
+            this.onEv?.('break', blocker.i);
+          }
+          // 花瓣只吸收大部分,花心仍受轻伤,否则永远无法被击杀
+          this.damagePlayer(def.dmg * dmgMult * 0.35, m.x, m.y);
           const a = Math.atan2(m.y - this.y, m.x - this.x);
           m.x += Math.cos(a) * 8;
           m.y += Math.sin(a) * 8;
-        } else if (m.attackCd <= 0) {
-          m.attackCd = 0.9;
+        } else {
           this.damagePlayer(def.dmg * dmgMult, m.x, m.y);
           if (def.poison || def.traits.includes('poison')) {
             this.poisonRate = (def.poison ?? 30) * dmgMult;

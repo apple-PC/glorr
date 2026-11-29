@@ -1298,10 +1298,11 @@ html,body{
   text-shadow:0 1.5px 0 #000,1px 0 0 #000,-1px 0 0 #000;pointer-events:none;
 }
 
-/* ---- 左下斜置能力键 [Z][X][C](原版) ---- */
+/* ---- 左下斜置能力键 [Q][E][R]:横排贴在聊天框正上方 ---- */
 #talentbar{
-  left:8px;bottom:56px;gap:0;
-  transform:rotate(-24deg);transform-origin:bottom left;
+  left:12px;bottom:142px;gap:0;
+  flex-direction:row;
+  transform:rotate(-16deg);transform-origin:bottom left;
 }
 .tbtn{
   width:42px;height:42px;border-radius:4px;border:3px solid var(--o-ink);
@@ -1401,8 +1402,9 @@ html,body{
 /* ===================================================================
    2026-11-29 实机截图对齐:去掉乱飘的按键,面板改回原版配色
    =================================================================== */
-/* 侧边悬浮的斜置能力键与转速盘不再占用画面 */
-#talentbar,#rotwrap,#questbox{display:none!important;}
+/* 转速盘与任务框不再占用画面;能力键恢复显示并贴在左下聊天框上方 */
+#rotwrap,#questbox{display:none!important;}
+#talentbar{display:flex!important;}
 /* 功能键收进左上角图标行,不再从右下角飘出来 */
 #actionbar{top:8px;left:158px;right:auto;bottom:auto;flex-direction:row;gap:3px;z-index:9;}
 .abtn{width:29px;height:29px;border-radius:5px;}

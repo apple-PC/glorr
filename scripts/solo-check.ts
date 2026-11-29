@@ -220,11 +220,11 @@ async function main(): Promise<void> {
       talent: !!document.getElementById('talentlinks') && !!document.getElementById('talentreset'),
       craft: !!document.getElementById('craftgrid'),
       tabs: document.querySelectorAll('#settingsmodal .stab').length,
-      noSideKeys: getComputedStyle(document.getElementById('talentbar')).display === 'none'
-    })`)) as { bag: boolean; talent: boolean; craft: boolean; tabs: number; noSideKeys: boolean } | null;
+      abilityVisible: getComputedStyle(document.getElementById('talentbar')).display !== 'none'
+    })`)) as { bag: boolean; talent: boolean; craft: boolean; tabs: number; abilityVisible: boolean } | null;
     allOk = check('背包/天赋/合成面板已按截图重做', panels?.bag === true && panels.talent === true && panels.craft === true) && allOk;
     allOk = check('设置标签页齐全(5 个)', panels?.tabs === 5, `${panels?.tabs} 个`) && allOk;
-    allOk = check('侧边悬浮按键已收起', panels?.noSideKeys === true) && allOk;
+    allOk = check('左下能力键已恢复显示', panels?.abilityVisible === true) && allOk;
 
     // 面板快捷键: Z 背包 / X 天赋 / C 合成,互斥切换且再按一次关闭
     const key = (k: string) => `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }))`;
@@ -263,6 +263,22 @@ async function main(): Promise<void> {
     const angB = await cdp.eval(`window.__map.pointerAng`);
     const angDelta = Math.abs(Math.atan2(Math.sin((angB as number) - (angA as number)), Math.cos((angB as number) - (angA as number))));
     allOk = check('箭头头实时追踪鼠标(不受延迟影响)', typeof angA === 'number' && typeof angB === 'number' && angDelta > 0.5, `Δ${angDelta.toFixed(2)}rad`) && allOk;
+
+    // 箭头长度随距离变化,箭头尖落在鼠标指针下方(不遮住指针)
+    const lenA = await cdp.eval(`window.__map.pointerLen`);
+    await cdp.eval(setMouse(1000, 520));
+    await new Promise((r) => setTimeout(r, 120));
+    const lenB = await cdp.eval(`window.__map.pointerLen`);
+    allOk = check('箭头长度随鼠标距离变化', typeof lenA === 'number' && typeof lenB === 'number' && Math.abs(lenB - lenA) > 20, `${lenA} → ${lenB}`) && allOk;
+    const tip = (await cdp.eval(`window.__map.pointerTip`)) as number[];
+    const ptr = (await cdp.eval(`window.__map.pointerScreen`)) as number[];
+    const tipDx = Math.abs(tip[0] - ptr[0]);
+    const tipDy = tip[1] - ptr[1];
+    allOk = check('箭头尖落在鼠标下方', tipDx < 26 && tipDy > 0 && tipDy < 30, `tip=${JSON.stringify(tip)} 鼠标=${JSON.stringify(ptr)}`) && allOk;
+
+    // Q/E/R 三个能力键横排贴在左下聊天框上方
+    const bar = (await cdp.eval(`(() => { const b=document.getElementById('talentbar').getBoundingClientRect(); const c=document.getElementById('chatwrap').getBoundingClientRect(); return { bBottom:b.bottom, cTop:c.top, bLeft:b.left, bW:b.width }; })()`)) as { bBottom: number; cTop: number; bLeft: number; bW: number };
+    allOk = check('能力键横排在聊天框上方', bar.bBottom <= bar.cTop + 8 && bar.bLeft < 200 && bar.bW > 100, JSON.stringify(bar)) && allOk;
 
     // 全内容数据层:花瓣/生物/区域清单必须铺满(防止重写时退化回旧 17 种)
     const content = (await cdp.eval(`window.__content`)) as { petals: number; mobs: number; areas: number; dungeons: number; npcs: number } | null;
@@ -412,6 +428,24 @@ async function main(): Promise<void> {
     await cdp.eval(`document.getElementById('settingsclose').click()`);
     const settingsOff = await waitFor(cdp, `document.getElementById('settingsmodal').classList.contains('hidden')`, 2000);
     allOk = check('关闭设置窗可继续游戏', settingsOff === true) && allOk;
+
+    // 接触伤害:怪物贴身时能咬到花心,花瓣只吸收一部分(此前永远被花瓣挡住,死不了)
+    const contactReady = await cdp.eval(`(() => {
+      const sim = window.__glorr;
+      const m = sim.mobs && [...sim.mobs.values()][0];
+      if (!m || !sim.self) return false;
+      m.x = sim.x + 34;
+      m.y = sim.y;
+      m.attackCd = 0;
+      sim.hp = 2;
+      sim.invulnUntil = 0;
+      return true;
+    })()`);
+    allOk = check('接触伤害测试已布置', contactReady === true) && allOk;
+    await new Promise((r) => setTimeout(r, 1300));
+    const hpNow = await cdp.eval(`window.__glorr.hp`);
+    const deadByContact = await cdp.eval(`window.__glorr.dead === true`);
+    allOk = check('怪物接触伤害可击杀玩家', deadByContact === true || (typeof hpNow === 'number' && hpNow < 2), `hp=${hpNow} 死亡=${deadByContact}`) && allOk;
 
     // 死亡不掉落:杀死玩家 → 重生后携带物数量不变
     const countExpr = `window.__glorr.self ? (window.__glorr.self.inv.length + window.__glorr.self.slotList.filter(Boolean).length) : -1`;

@@ -57,7 +57,7 @@ const ui = new Ui(sim, {
 // 会话状态(仅表现层)
 // ---------------------------------------------------------------------------
 const self = {
-  x: 0, y: 0, ang: -Math.PI / 2, pointerAng: -Math.PI / 2,
+  x: 0, y: 0, ang: -Math.PI / 2, pointerAng: -Math.PI / 2, pointerLen: 135,
   hpPct: 1, invuln: false,
   slotAngles: Array.from({ length: MAX_SLOTS }, () => Math.random() * TAU),
 };
@@ -260,10 +260,13 @@ function frame(): void {
   const settingsOn = ui.anyModalOpen();
 
   // 箭头头实时追踪鼠标(不走输入延迟);花朵/花瓣仍走延迟队列
-  const [mx, my] = camera.screenToWorld(input.mouseX, input.mouseY);
+  // 取指针下方一点作为箭头尖,既不遮住指针,也保证尖端始终指向鼠标
+  const [mx, my] = camera.screenToWorld(input.mouseX, input.mouseY + 12);
   const mdx = mx - self.x;
   const mdy = my - self.y;
-  if (Math.hypot(mdx, mdy) * camera.zoom > 14) self.pointerAng = Math.atan2(mdy, mdx);
+  const md = Math.hypot(mdx, mdy);
+  if (md * camera.zoom > 14) self.pointerAng = Math.atan2(mdy, mdx);
+  self.pointerLen = Math.max(34, md);
 
   inputAcc += dt;
   if (inputAcc >= 0.05 && s && !s.dead && !chatFocused) {
@@ -299,7 +302,7 @@ function frame(): void {
 
   particles.update(dt);
   renderer.draw(ctx, dpr, camera, sim, {
-    x: self.x, y: self.y, ang: self.ang, pointerAng: self.pointerAng,
+    x: self.x, y: self.y, ang: self.ang, pointerAng: self.pointerAng, pointerLen: self.pointerLen,
     hpPct: self.hpPct, invuln: self.invuln, slotAngles: self.slotAngles,
   }, now / 1000, particles);
   ui.tickSlots();
@@ -370,6 +373,13 @@ g.__map = {
   inputLatencyRange: [INPUT_LATENCY_MIN, INPUT_LATENCY_MAX],
   observedLatency: sim.lastLatencyMs,
   get pointerAng() { return self.pointerAng; },
+  get pointerLen() { return self.pointerLen; },
+  get pointerTip() {
+    const tx = self.x + Math.cos(self.pointerAng) * self.pointerLen;
+    const ty = self.y + Math.sin(self.pointerAng) * self.pointerLen;
+    return camera.worldToScreen(tx, ty);
+  },
+  get pointerScreen() { return [input.mouseX, input.mouseY]; },
   get movedAng() { return self.ang; },
   sizeCurve: [0, 1, 2, 3, 4].map((r) => mobRadius(30, r)),
   biomes: BIOMES.map((b) => ({ id: b.id, name: b.name, species: b.species.length })),

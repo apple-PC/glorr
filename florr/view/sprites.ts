@@ -345,30 +345,30 @@ export function drawBar(ctx: CanvasRenderingContext2D, x: number, y: number, w: 
   ctx.restore();
 }
 
-/** 行进方向箭头(从花朵指向移动方向,半透明绿) */
+/** 行进方向箭头:长度等于花朵到鼠标的距离,箭头头落在鼠标处 */
 export function drawDirectionArrow(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   ang: number,
+  len = 135,
   alpha = 0.6,
 ): void {
-  // 原版箭头短而细,不抢画面重心(旧版过长像光标)
-  const len = 135;
-  const shaft = 5;
-  const headLen = 28;
-  const headW = 22;
+  const L = Math.max(34, len);
+  const shaft = Math.min(5, Math.max(3, L * 0.035));
+  const headLen = Math.min(28, Math.max(12, L * 0.2));
+  const headW = Math.min(22, Math.max(10, L * 0.16));
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x, y);
   ctx.rotate(ang);
   ctx.beginPath();
   ctx.moveTo(0, -shaft);
-  ctx.lineTo(len - headLen, -shaft);
-  ctx.lineTo(len - headLen, -headW / 2);
-  ctx.lineTo(len, 0);
-  ctx.lineTo(len - headLen, headW / 2);
-  ctx.lineTo(len - headLen, shaft);
+  ctx.lineTo(L - headLen, -shaft);
+  ctx.lineTo(L - headLen, -headW / 2);
+  ctx.lineTo(L, 0);
+  ctx.lineTo(L - headLen, headW / 2);
+  ctx.lineTo(L - headLen, shaft);
   ctx.lineTo(0, shaft);
   ctx.closePath();
   ctx.fillStyle = 'rgba(58,104,58,0.42)';
