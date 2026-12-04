@@ -160,11 +160,15 @@ async function main(): Promise<void> {
   if (typeof worldUrl === 'string' && worldUrl.startsWith('data:image')) {
     fs.writeFileSync('/tmp/glorr_world.png', Buffer.from(worldUrl.split(',')[1], 'base64'));
   }
-  // 传送到沙漠区,检查实地游玩视角与区域名
+  // 切换到沙漠/丛林/冥界地图,检查实地视角与区域名
   await cdp.eval(`document.getElementById('hud').style.display=''; document.getElementById('minimap').style.display='';`);
-  await cdp.eval(`(() => { const s = window.__glorr; s.x = -2300; s.y = -2300; s.vx = s.vy = 0; return true; })()`);
-  await new Promise((r) => setTimeout(r, 1200));
-  await cdp.shot('/tmp/glorr_desert.png');
+  for (const [id, file] of [['desert', 'glorr_desert'], ['jungle', 'glorr_jungle'], ['hell', 'glorr_hell']] as const) {
+    await cdp.eval(`window.__map.switchMap('${id}')`);
+    await new Promise((r) => setTimeout(r, 1400));
+    await cdp.shot(`/tmp/${file}.png`);
+  }
+  await cdp.eval(`window.__map.switchMap('garden')`);
+  await new Promise((r) => setTimeout(r, 800));
   // 体型分级对比:把 6 只被动怪排成不同稀有度,核对放大后的视觉表现
   await cdp.eval(`document.getElementById('hud').style.display=''; document.getElementById('minimap').style.display='';`);
   await cdp.eval(`(() => {
@@ -188,7 +192,7 @@ async function main(): Promise<void> {
   })()`);
   await new Promise((r) => setTimeout(r, 500));
   await cdp.shot('/tmp/glorr_sizes.png');
-  console.log('截图已保存: /tmp/glorr_full.png , /tmp/glorr_drops.png , /tmp/glorr_bag.png , /tmp/glorr_talents.png , /tmp/glorr_craft.png , /tmp/glorr_settings.png , /tmp/glorr_settings_esc.png , /tmp/glorr_map.png , /tmp/glorr_lake.png , /tmp/glorr_world.png , /tmp/glorr_desert.png , /tmp/glorr_sizes.png');
+  console.log('截图已保存: /tmp/glorr_full.png , /tmp/glorr_drops.png , /tmp/glorr_bag.png , /tmp/glorr_talents.png , /tmp/glorr_craft.png , /tmp/glorr_settings.png , /tmp/glorr_settings_esc.png , /tmp/glorr_map.png , /tmp/glorr_lake.png , /tmp/glorr_world.png , /tmp/glorr_desert.png , /tmp/glorr_jungle.png , /tmp/glorr_hell.png , /tmp/glorr_sizes.png');
   cdp.close();
   srv.close();
   chrome.kill('SIGKILL');

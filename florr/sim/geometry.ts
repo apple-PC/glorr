@@ -128,8 +128,8 @@ export const PORTALS: Portal[] = (() => {
     [0, 1500],
     [-1900, -1900, 'desert'],
     [1900, -1900, 'ocean'],
-    [-1900, 1900, 'sewers'],
-    [1900, 1900, 'factory'],
+    [-1900, 1900, 'jungle'],
+    [1900, 1900, 'hell'],
     [0, -2200],
   ];
   return cand
@@ -171,15 +171,14 @@ export const BIOMES: Biome[] = [
     rarityW: [30, 40, 22, 6.5, 1.4, 0.1], ground: '#3e9fc0', line: 'rgba(18,72,96,0.5)',
   },
   {
-    id: 'sewers', name: '下水道', en: 'Sewers', x0: -3050, y0: 1450, x1: -1550, y1: 3050,
-    species: ['leech', 'fly', 'roach', 'garbage'],
-    rarityW: [38, 42, 16, 3.5, 0.5], ground: '#5b6b4e', line: 'rgba(24,36,22,0.55)',
+    id: 'jungle', name: '丛林', en: 'Jungle', x0: -3050, y0: 1450, x1: -1550, y1: 3050,
+    species: ['mantis', 'moth', 'leafbug', 'firefly', 'centipede_jungle', 'ladybug_jungle'],
+    rarityW: [34, 36, 20, 8, 1.6, 0.4], ground: '#3f9d54', line: 'rgba(16,60,26,0.55)',
   },
   {
-    id: 'factory', name: '工厂', en: 'Factory', x0: 1550, y0: 1450, x1: 3050, y1: 3050,
-    // 暂不刷机械蜘蛛:现有矢量画法过于粗糙,等重画后再放回
-    species: ['crab_mecha', 'wasp_mecha', 'barrel'],
-    rarityW: [20, 40, 27, 9.5, 2.8, 0.6, 0.1], ground: '#7d8790', line: 'rgba(30,36,42,0.55)',
+    id: 'hell', name: '冥界', en: 'Hel', x0: 1550, y0: 1450, x1: 3050, y1: 3050,
+    species: ['ghost', 'spider_hel', 'wasp_hel', 'centipede_hel', 'beetle_hel', 'tomb'],
+    rarityW: [26, 34, 24, 12, 3.2, 0.8], ground: '#8a4436', line: 'rgba(60,18,14,0.55)',
   },
 ];
 
@@ -336,25 +335,26 @@ export const MAPS: MapDef[] = [
     ],
   },
   {
-    id: 'sewers', name: '下水道', half: 2400, ground: '#5b6b4e', line: 'rgba(24,36,22,0.55)',
-    lake: { x: 0, y: 0, rx: 780, ry: 520 },
-    boulders: makeRocks(0x5e2e12, 2400, { x: 0, y: 0, rx: 780, ry: 520 }, 28, [-800, 800]),
-    spawn: [-800, 800],
-    portals: [{ x: -800, y: 800, to: 'garden' }],
+    id: 'jungle', name: '丛林', half: 2600, ground: '#3f9d54', line: 'rgba(16,60,26,0.45)',
+    lake: null, boulders: makeRocks(0x1dea11, 2600, null, 30, [0, 900]),
+    spawn: [0, 900],
+    portals: [{ x: 0, y: 900, to: 'garden' }],
     zones: [
-      zone('s_entry', '入口', 900, 1500, ['leech', 'fly', 'roach'], [66, 28, 5, 1], 55),
-      zone('s_deep', '污水深处', 1500, 2380, ['leech', 'roach', 'garbage', 'fly'], [40, 38, 17, 4, 1], 45),
+      zone('j_edge', '丛林边缘', 520, 1250, ['ladybug_jungle', 'moth', 'firefly'], [62, 30, 7, 1], 48),
+      zone('j_deep', '丛林深处', 1250, 2000, ['mantis', 'leafbug', 'centipede_jungle', 'wasp'], [34, 34, 20, 10, 2], 36),
+      zone('j_heart', '丛林心脏', 2000, 2580, ['mantis', 'centipede_jungle', 'wasp', 'leafbug'], [18, 34, 28, 15, 4, 1], 16),
     ],
   },
   {
-    id: 'factory', name: '工厂', half: 2400, ground: '#7d8790', line: 'rgba(30,36,42,0.55)',
+    id: 'hell', name: '冥界', half: 2400, ground: '#8a4436', line: 'rgba(60,18,14,0.5)',
     lake: null,
-    boulders: makeRocks(0xfa2100, 2400, null, 32, [800, 800]),
+    boulders: makeRocks(0xfa2100, 2400, null, 34, [800, 800]),
     spawn: [800, 800],
     portals: [{ x: 800, y: 800, to: 'garden' }],
     zones: [
-      zone('f_line', '装配线', 600, 1450, ['crab_mecha', 'wasp_mecha', 'barrel'], [58, 32, 8, 2], 56),
-      zone('f_core', '核心区', 1450, 2380, ['crab_mecha', 'wasp_mecha', 'barrel', 'spider_mecha'], [36, 38, 19, 6, 1], 44),
+      zone('h_gate', '冥界之门', 520, 1250, ['ghost', 'tomb'], [64, 28, 7, 1], 52),
+      zone('h_deep', '冥界深处', 1250, 1900, ['spider_hel', 'wasp_hel', 'centipede_hel', 'ghost'], [36, 36, 20, 7, 1], 30),
+      zone('h_core', '冥界核心', 1900, 2380, ['beetle_hel', 'centipede_hel', 'wasp_hel', 'ghost'], [16, 32, 30, 17, 4, 1], 18),
     ],
   },
 ];
@@ -411,6 +411,110 @@ export const MAZE: Uint8Array = (() => {
   };
   carve(PLAYER_SPAWN[0], PLAYER_SPAWN[1], 7);
   for (const p of PORTALS) carve(p.x, p.y, 4);
+
+  // ---------- 连通性保证 ----------
+  // 元胞自动机会产生封闭死区,且出生点/传送门/四角不一定互通。
+  // 1) 先凿走廊主干(湖泊/圆石都绕得开的世界坐标折线);
+  // 2) 走廊上的圆石直接移除(否则走廊被堵死);
+  // 3) 从出生点洪泛(4 连通,含湖泊/圆石碰撞),不可达的通道全部填墙。
+  const cellOf = (wx: number, wy: number): [number, number] => [
+    Math.floor((wx + GARDEN_HALF) / MAZE_CELL),
+    Math.floor((wy + GARDEN_HALF) / MAZE_CELL),
+  ];
+  const carveCell = (gx: number, gy: number): void => {
+    if (gx <= 0 || gy <= 0 || gx >= MAZE_N - 1 || gy >= MAZE_N - 1) return;
+    cells[gy * MAZE_N + gx] = 0;
+  };
+  /** 沿世界坐标线段凿一条 2x2 格走廊(保证 4 连通) */
+  const carveLineWorld = (x0: number, y0: number, x1: number, y1: number): void => {
+    const d = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.ceil(d / 40));
+    for (let i = 0; i <= steps; i++) {
+      const [gx, gy] = cellOf(x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps);
+      carveCell(gx, gy);
+      carveCell(gx + 1, gy);
+      carveCell(gx, gy + 1);
+      carveCell(gx + 1, gy + 1);
+    }
+  };
+  // 走廊主干:出生点 → 东西横向 → 四角传送门纵向 → 角落深处(神话怪区) → 南部装饰门
+  const CORRIDORS: [number, number, number, number][] = [
+    [0, 1500, 1900, 1500], [0, 1500, -1900, 1500],
+    [1900, 1500, 1900, -1900], [-1900, 1500, -1900, -1900],
+    [1900, 1500, 1900, 1900], [-1900, 1500, -1900, 1900],
+    [1900, -1900, 1900, -2200], [1900, -2200, 0, -2200],
+    [1900, -1900, 2600, -2600], [-1900, -1900, -2600, -2600],
+    [1900, 1900, 2600, 2600], [-1900, 1900, -2600, 2600],
+  ];
+  const distToSeg = (px: number, py: number, s: (typeof CORRIDORS)[number]): number => {
+    const [x0, y0, x1, y1] = s;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / len2));
+    return Math.hypot(px - (x0 + dx * t), py - (y0 + dy * t));
+  };
+  // 走廊上的圆石移除(湖泊在走廊规划时已绕开);四角神话房内的圆石一并移除
+  const inCornerRoom = (x: number, y: number): boolean =>
+    Math.abs(x) >= 1850 && Math.abs(x) <= 2950 && Math.abs(y) >= 1850 && Math.abs(y) <= 2950;
+  for (let i = BOULDERS.length - 1; i >= 0; i--) {
+    const b = BOULDERS[i];
+    if (CORRIDORS.some((s) => distToSeg(b.x, b.y, s) < b.r + 120) || inCornerRoom(b.x, b.y)) BOULDERS.splice(i, 1);
+  }
+  for (const [x0, y0, x1, y1] of CORRIDORS) carveLineWorld(x0, y0, x1, y1);
+
+  // 四角开放房间(神话怪区):传送门向角内凿 950x950 的开阔地带
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      const [gx0, gy0] = cellOf(sx * 1900, sy * 1900);
+      const [gx1, gy1] = cellOf(sx * 2850, sy * 2850);
+      for (let gy = Math.min(gy0, gy1); gy <= Math.max(gy0, gy1); gy++) {
+        for (let gx = Math.min(gx0, gx1); gx <= Math.max(gx0, gx1); gx++) carveCell(gx, gy);
+      }
+    }
+  }
+
+  // 洪泛(4 连通):格中心考虑迷宫墙 + 湖泊 + 圆石,与真实碰撞一致
+  const cellBlocked = (gx: number, gy: number): boolean => {
+    if (gx < 0 || gy < 0 || gx >= MAZE_N || gy >= MAZE_N) return true;
+    if (gx === 0 || gy === 0 || gx === MAZE_N - 1 || gy === MAZE_N - 1) return true;
+    if (cells[gy * MAZE_N + gx]) return true;
+    const wx = gx * MAZE_CELL - GARDEN_HALF + MAZE_CELL / 2;
+    const wy = gy * MAZE_CELL - GARDEN_HALF + MAZE_CELL / 2;
+    const ln = ((wx - LAKE.x) / (LAKE.rx + 30)) ** 2 + ((wy - LAKE.y) / (LAKE.ry + 30)) ** 2;
+    if (ln < 1) return true;
+    for (const b of BOULDERS) {
+      if ((wx - b.x) ** 2 + (wy - b.y) ** 2 < (b.r + 30) ** 2) return true;
+    }
+    return false;
+  };
+  const [sgx, sgy] = cellOf(PLAYER_SPAWN[0], PLAYER_SPAWN[1]);
+  const visited = new Uint8Array(MAZE_N * MAZE_N);
+  const queue: number[] = [sgy * MAZE_N + sgx];
+  visited[sgy * MAZE_N + sgx] = 1;
+  while (queue.length) {
+    const cur = queue.pop()!;
+    const cx2 = cur % MAZE_N;
+    const cy2 = (cur - cx2) / MAZE_N;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = cx2 + dx;
+      const ny = cy2 + dy;
+      if (nx < 0 || ny < 0 || nx >= MAZE_N || ny >= MAZE_N) continue;
+      const ni = ny * MAZE_N + nx;
+      if (visited[ni] || cellBlocked(nx, ny)) continue;
+      visited[ni] = 1;
+      queue.push(ni);
+    }
+  }
+  // 不可达死区全部填墙:消除“看不见却撞墙”和封闭口袋
+  let pockets = 0;
+  for (let i = 0; i < cells.length; i++) {
+    if (cells[i] === 0 && !visited[i]) {
+      cells[i] = 1;
+      pockets++;
+    }
+  }
+  if (pockets > 0) console.info(`[glorr] 迷宫连通性:回填 ${pockets} 格不可达死区`);
   mazeReady = true;
   return cells;
 })();

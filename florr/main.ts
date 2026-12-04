@@ -179,7 +179,8 @@ sim.onEntGone = (e) => {
 // 界面流程(还原阶段:无账号屏,加载直接进主菜单)
 // ---------------------------------------------------------------------------
 const readyBtn = document.getElementById('readybtn') as HTMLButtonElement;
-const gardenBtn = document.getElementById('map-garden') as HTMLButtonElement;
+const MAP_IDS = ['garden', 'desert', 'ocean', 'jungle', 'hell'] as const;
+let startMap: (typeof MAP_IDS)[number] = 'garden';
 
 window.setTimeout(() => {
   ui.hideLoading();
@@ -210,17 +211,35 @@ const START_SHOWCASE: { id: string; rarity: number }[] = [
 readyBtn.addEventListener('click', () => {
   readyBtn.disabled = true;
   readyBtn.textContent = '已就绪 ✓';
-  gardenBtn.classList.add('pulse');
+  for (const id of MAP_IDS) document.getElementById(`map-${id}`)?.classList.add('pulse');
 });
 
-gardenBtn.addEventListener('click', () => {
-  if (!readyBtn.disabled) { ui.toast('先点击「准备就绪」'); return; }
-  sfx.ensure();
-  running = true;
-  ui.hideMenu();
-  menuBg.stop();
-  ui.loadTalents();
-});
+for (const id of MAP_IDS) {
+  document.getElementById(`map-${id}`)?.addEventListener('click', () => {
+    if (!readyBtn.disabled) { ui.toast('先点击「准备就绪」'); return; }
+    startMap = id;
+    sfx.ensure();
+    running = true;
+    ui.hideMenu();
+    menuBg.stop();
+    ui.loadTalents();
+    if (id !== 'garden') sim.switchMap(id);
+  });
+}
+
+/** 玩家所在刷怪区名:花园四角房间为神话长廊,其余按环形分区;非花园按半径分区 */
+function zoneNameAt(x: number, y: number): string {
+  const map = mapData(sim.mapId);
+  if (map.id === 'garden' && Math.abs(x) > 1500 && Math.abs(y) > 1500) {
+    return map.zones.find((z) => z.id === 'myth')?.name ?? map.name;
+  }
+  const d = Math.hypot(x, y);
+  for (const z of map.zones) {
+    if (z.id === 'myth') continue;
+    if (d >= z.r0 && d < z.r1) return z.name;
+  }
+  return map.name;
+}
 
 /** 原版没有暂停系统:ESC 打开设置窗,世界照常运行,只是玩家不再收到移动输入(花朵停下) */
 function settingsOpen(): boolean {
@@ -230,6 +249,10 @@ function quitToMenu(): void {
   running = false;
   document.getElementById('hud')!.classList.add('hidden');
   ui.hideSettings();
+  sim.switchMap('garden'); // 重开时回到花园出生点(switchMap 会重建实体)
+  readyBtn.disabled = false;
+  readyBtn.textContent = 'Ready ▶';
+  for (const id of MAP_IDS) document.getElementById(`map-${id}`)?.classList.remove('pulse');
   enterMenu();
 }
 
@@ -346,7 +369,7 @@ function frame(): void {
     if (hpEl && s && s.maxHp > 0) hpEl.textContent = `血量:${((s.hp / s.maxHp) * 100).toFixed(2)}%`;
     // 右下延迟面板显示等效 RTT(含轻微抖动),与注入的输入延迟一致
     ui.setLatency(sim.lastLatencyMs);
-    ui.setZoneText(biomeAt(self.x, self.y)?.name ?? mapData(sim.mapId).name);
+    ui.setZoneText(zoneNameAt(self.x, self.y));
   }
   listAcc += dt;
   if (listAcc >= 0.5) { listAcc = 0; ui.updatePlayerList(); }

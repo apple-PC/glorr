@@ -727,15 +727,16 @@ export class LocalSim implements GameConn {
   private maintainMobs(): void {
     const target = 110;
     if (this.mobs.size >= target) return;
-    // 分区配额:优先补最缺的区,避免随机撒点造成某区空、某区挤
-    const totalW = ZONES.reduce((s, z) => s + z.weight, 0) || 1;
+    // 分区配额:优先补最缺的区,避免随机撒点造成某区空、某区挤(分区取自当前地图)
+    const zones = mapData(this.mapId).zones;
+    const totalW = zones.reduce((s, z) => s + z.weight, 0) || 1;
     const counts = new Map<string, number>();
-    for (const z of ZONES) counts.set(z.id, 0);
+    for (const z of zones) counts.set(z.id, 0);
     for (const m of this.mobs.values()) counts.set(m.zoneId, (counts.get(m.zoneId) ?? 0) + 1);
     for (let i = 0; i < 3 && this.mobs.size < target; i++) {
-      let need = ZONES[0];
+      let need = zones[0];
       let worst = -Infinity;
-      for (const z of ZONES) {
+      for (const z of zones) {
         const lack = (z.weight / totalW) * target - (counts.get(z.id) ?? 0);
         if (lack > worst) {
           worst = lack;

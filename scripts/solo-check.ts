@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import WebSocket from 'ws';
+import { GARDEN_HALF, LAKE, MAZE, MAZE_CELL, MAZE_N, BOULDERS, PLAYER_SPAWN, PORTALS } from '../florr/sim/geometry';
 
 const DOCS = path.resolve('docs');
 const PORT_SITE = Number(process.env.SITE_PORT || 8099);
@@ -338,15 +339,62 @@ async function main(): Promise<void> {
     ) && allOk;
     allOk = check('出生点仍在花园(非生态区)', world?.spawnBiome === 'garden', String(world?.spawnBiome)) && allOk;
 
-    // 多地图:花园/沙漠/海洋/下水道/工厂独立存在,可切换且刷怪与 HUD 同步
+    // 多地图:花园/沙漠/海洋/丛林/冥界独立存在,可切换且刷怪与 HUD 同步
     const mapList = (await cdp.eval(`window.__map.maps`)) as { id: string; name: string; half: number; portals: number; zones: number }[];
-    allOk = check('多地图系统(5 张独立地图)', Array.isArray(mapList) && mapList.length >= 5 && ['garden', 'desert', 'ocean', 'sewers', 'factory'].every((id) => mapList.some((m) => m.id === id)), JSON.stringify(mapList?.map((m) => m.id))) && allOk;
+    allOk = check('多地图系统(5 张独立地图)', Array.isArray(mapList) && mapList.length >= 5 && ['garden', 'desert', 'ocean', 'jungle', 'hell'].every((id) => mapList.some((m) => m.id === id)), JSON.stringify(mapList?.map((m) => m.id))) && allOk;
     await cdp.eval(`window.__map.switchMap('desert')`);
     await new Promise((r) => setTimeout(r, 700));
     const desertInfo = (await cdp.eval(`({ id: window.__map.mapId, x: Math.round(window.__glorr.x), y: Math.round(window.__glorr.y), zone: document.getElementById('zonetext').textContent })`)) as { id: string; x: number; y: number; zone: string };
-    allOk = check('切换到沙漠地图(独立刷怪/HUD)', desertInfo.id === 'desert' && Math.abs(desertInfo.y - 900) < 220 && desertInfo.zone === '沙漠', JSON.stringify(desertInfo)) && allOk;
+    allOk = check('切换到沙漠地图(独立刷怪/HUD)', desertInfo.id === 'desert' && Math.abs(desertInfo.y - 900) < 220 && desertInfo.zone === '绿洲', JSON.stringify(desertInfo)) && allOk;
     await cdp.eval(`window.__map.switchMap('garden')`);
     await new Promise((r) => setTimeout(r, 400));
+
+    // 迷宫连通性(静态):从出生点洪泛,全部通道可达 + 全部传送门可达(空气墙/死区回归检测)
+    {
+      const cellBlocked = (gx: number, gy: number): boolean => {
+        if (gx < 0 || gy < 0 || gx >= MAZE_N || gy >= MAZE_N) return true;
+        if (gx === 0 || gy === 0 || gx === MAZE_N - 1 || gy === MAZE_N - 1) return true;
+        if (MAZE[gy * MAZE_N + gx]) return true;
+        const wx = gx * MAZE_CELL - GARDEN_HALF + MAZE_CELL / 2;
+        const wy = gy * MAZE_CELL - GARDEN_HALF + MAZE_CELL / 2;
+        if (((wx - LAKE.x) / (LAKE.rx + 30)) ** 2 + ((wy - LAKE.y) / (LAKE.ry + 30)) ** 2 < 1) return true;
+        for (const b of BOULDERS) if ((wx - b.x) ** 2 + (wy - b.y) ** 2 < (b.r + 30) ** 2) return true;
+        return false;
+      };
+      const sgx = Math.floor((PLAYER_SPAWN[0] + GARDEN_HALF) / MAZE_CELL);
+      const sgy = Math.floor((PLAYER_SPAWN[1] + GARDEN_HALF) / MAZE_CELL);
+      const seen = new Uint8Array(MAZE_N * MAZE_N);
+      const q = [sgy * MAZE_N + sgx];
+      seen[sgy * MAZE_N + sgx] = 1;
+      while (q.length) {
+        const cur = q.pop()!;
+        const cx = cur % MAZE_N;
+        const cy = (cur - cx) / MAZE_N;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= MAZE_N || ny >= MAZE_N) continue;
+          const ni = ny * MAZE_N + nx;
+          if (seen[ni] || cellBlocked(nx, ny)) continue;
+          seen[ni] = 1;
+          q.push(ni);
+        }
+      }
+      let open = 0;
+      let reached = 0;
+      for (let i = 0; i < MAZE.length; i++) {
+        if (MAZE[i]) continue;
+        open++;
+        if (seen[i]) reached++;
+      }
+      allOk = check('迷宫无不可达死区(空气墙回归检测)', open === reached, `${reached}/${open} 通道可达`) && allOk;
+      const portalOk = PORTALS.every((p) => {
+        const gx = Math.floor((p.x + GARDEN_HALF) / MAZE_CELL);
+        const gy = Math.floor((p.y + GARDEN_HALF) / MAZE_CELL);
+        return seen[gy * MAZE_N + gx] === 1;
+      });
+      allOk = check('全部传送门可达(地图连通)', portalOk, `${PORTALS.length} 个传送门`) && allOk;
+    }
     allOk = check('怪物行为特性表已接入(>=15)', typeof world?.traitCoverage === 'number' && world.traitCoverage >= 15, `${world?.traitCoverage} 种`) && allOk;
 
     // 手感:随机 100~250ms 输入延迟(花与箭头共用同一队列)

@@ -122,18 +122,7 @@ function build(mapId = 'garden'): HTMLCanvasElement {
   ctx.fillStyle = '#46a35c';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // 原版花园迷宫墙:深绿区域(小地图中对应黑色),通道保留亮绿
-  if (mapId === 'garden') {
-    const mcell = MAZE_CELL * S;
-    ctx.fillStyle = '#2d7a45';
-    for (let gy = 0; gy < MAZE_N; gy++) {
-      for (let gx = 0; gx < MAZE_N; gx++) {
-        if (MAZE[gy * MAZE_N + gx] === 1) {
-          ctx.fillRect(gx * mcell, gy * mcell, mcell + 1, mcell + 1);
-        }
-      }
-    }
-  }
+  // 原版花园迷宫墙在草斑/草纹理之后绘制(见 drawMazeWalls),避免被不透明纹理盖住形成"空气墙"
 
   // 大块明暗草斑(不规则斑块,打破均匀感)
   const prng = mulberry32(2025);
@@ -168,109 +157,27 @@ function build(mapId = 'garden'): HTMLCanvasElement {
   ctx.fillStyle = pattern;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // 四角生态区:沙漠 / 海洋 / 下水道 / 工厂(各自独立纹理,不是纯色块)
-  const brng = mulberry32(0x51a7e);
-  for (const b of (mapId === 'garden' ? BIOMES : [])) {
-    const bx = toX(b.x0);
-    const by = toY(b.y0);
-    const bw = toR(b.x1 - b.x0);
-    const bh = toR(b.y1 - b.y0);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(bx, by, bw, bh);
-    ctx.clip();
-    ctx.globalAlpha = 0.95;
-    ctx.fillStyle = b.ground;
-    ctx.fillRect(bx, by, bw, bh);
-    ctx.globalAlpha = 1;
-    if (b.id === 'desert') {
-      // 沙丘波纹 + 细砂粒
-      for (let row = 0; row < 15; row++) {
-        const yy = by + (row + 0.5) * (bh / 15);
-        ctx.strokeStyle = row % 2 ? 'rgba(255,244,206,0.20)' : 'rgba(150,113,54,0.16)';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        for (let x = bx - 10; x <= bx + bw + 10; x += 12) {
-          const yy2 = yy + Math.sin((x / bw) * Math.PI * 3 + row) * 7;
-          if (x === bx - 10) ctx.moveTo(x, yy2);
-          else ctx.lineTo(x, yy2);
+  // 原版花园迷宫墙:深绿区域(小地图中对应黑色),通道保留亮绿
+  // 必须在草斑/草纹理之后绘制,否则会被不透明纹理盖住形成"空气墙"
+  if (mapId === 'garden') {
+    const mcell = MAZE_CELL * S;
+    ctx.fillStyle = '#1c5e31';
+    for (let gy = 0; gy < MAZE_N; gy++) {
+      for (let gx = 0; gx < MAZE_N; gx++) {
+        if (MAZE[gy * MAZE_N + gx] === 1) {
+          ctx.fillRect(gx * mcell, gy * mcell, mcell + 1, mcell + 1);
         }
-        ctx.stroke();
-      }
-      ctx.fillStyle = 'rgba(120,88,40,0.20)';
-      for (let i = 0; i < 420; i++) ctx.fillRect(bx + brng() * bw, by + brng() * bh, 2, 2);
-    } else if (b.id === 'ocean') {
-      // 浅海波纹 + 气泡
-      for (let row = 0; row < 13; row++) {
-        const yy = by + (row + 0.5) * (bh / 13);
-        ctx.strokeStyle = 'rgba(225,250,255,0.16)';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        for (let x = bx - 10; x <= bx + bw + 10; x += 14) {
-          const yy2 = yy + Math.sin((x / bw) * Math.PI * 5 + row * 0.7) * 5;
-          if (x === bx - 10) ctx.moveTo(x, yy2);
-          else ctx.lineTo(x, yy2);
-        }
-        ctx.stroke();
-      }
-      ctx.strokeStyle = 'rgba(255,255,255,0.13)';
-      for (let i = 0; i < 90; i++) {
-        const cx = bx + brng() * bw;
-        const cy = by + brng() * bh;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 2 + brng() * 5, 0, TAU);
-        ctx.stroke();
-      }
-    } else if (b.id === 'sewers') {
-      // 污水瓷砖 + 苔藓
-      ctx.strokeStyle = 'rgba(18,30,18,0.38)';
-      ctx.lineWidth = 2;
-      const step = toR(150);
-      for (let x = bx; x <= bx + bw; x += step) {
-        ctx.beginPath(); ctx.moveTo(x, by); ctx.lineTo(x, by + bh); ctx.stroke();
-      }
-      for (let y = by; y <= by + bh; y += step) {
-        ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx + bw, y); ctx.stroke();
-      }
-      for (let i = 0; i < 42; i++) {
-        const cx = bx + brng() * bw;
-        const cy = by + brng() * bh;
-        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 14 + brng() * 26);
-        g.addColorStop(0, 'rgba(124,168,72,0.34)');
-        g.addColorStop(1, 'rgba(124,168,72,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(cx - 42, cy - 42, 84, 84);
-      }
-    } else {
-      // 工厂钢板 + 铆钉 + 警示斜纹
-      ctx.strokeStyle = 'rgba(24,30,36,0.34)';
-      ctx.lineWidth = 2.5;
-      const step = toR(220);
-      for (let x = bx; x <= bx + bw; x += step) {
-        ctx.beginPath(); ctx.moveTo(x, by); ctx.lineTo(x, by + bh); ctx.stroke();
-      }
-      for (let y = by; y <= by + bh; y += step) {
-        ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx + bw, y); ctx.stroke();
-      }
-      ctx.fillStyle = 'rgba(28,34,40,0.34)';
-      for (let x = bx + step / 2; x < bx + bw; x += step) {
-        for (let y = by + step / 2; y < by + bh; y += step) {
-          ctx.beginPath(); ctx.arc(x, y, 3, 0, TAU); ctx.fill();
-        }
-      }
-      ctx.strokeStyle = 'rgba(240,196,60,0.20)';
-      ctx.lineWidth = 6;
-      for (let x = bx - bh; x < bx + bw; x += 26) {
-        ctx.beginPath(); ctx.moveTo(x, by + bh); ctx.lineTo(x + bh, by); ctx.stroke();
       }
     }
-    ctx.restore();
-    ctx.save();
-    ctx.strokeStyle = b.line;
-    ctx.lineWidth = toR(12);
-    ctx.setLineDash([toR(44), toR(28)]);
-    ctx.strokeRect(bx, by, bw, bh);
-    ctx.restore();
+    // 墙顶亮边:让墙体有厚度感
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    for (let gy = 0; gy < MAZE_N; gy++) {
+      for (let gx = 0; gx < MAZE_N; gx++) {
+        if (MAZE[gy * MAZE_N + gx] === 1 && (gy === 0 || MAZE[(gy - 1) * MAZE_N + gx] === 0)) {
+          ctx.fillRect(gx * mcell, gy * mcell, mcell + 1, Math.max(2, 6 * S));
+        }
+      }
+    }
   }
 
   // 分层刷怪区色带 + 边界环
