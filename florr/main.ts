@@ -19,6 +19,45 @@ import { Ui } from '@/ui/ui';
 // ---------------------------------------------------------------------------
 // 组装
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// 访问统计:本机实时在线(跨标签页心跳)+ 累计访问次数
+// GitHub Pages 是纯静态站点,没有常驻后端;在线数取自同源标签页心跳。
+// ---------------------------------------------------------------------------
+const visitStats = (() => {
+  const safeGet = (k: string): string | null => {
+    try { return sessionStorage.getItem(k); } catch { return null; }
+  };
+  const safeSet = (k: string, v: string): void => {
+    try { sessionStorage.setItem(k, v); } catch { /* 隐私模式忽略 */ }
+  };
+  let sid = safeGet('glorr_sid');
+  if (!sid) { sid = Math.random().toString(36).slice(2, 12); safeSet('glorr_sid', sid); }
+  let visits = 1;
+  try {
+    visits = Math.max(1, Number(localStorage.getItem('glorr_visits') || '0') + (safeGet('glorr_counted') ? 0 : 1));
+    localStorage.setItem('glorr_visits', String(visits));
+    safeSet('glorr_counted', '1');
+  } catch { /* 存储不可用时仅显示本次 */ }
+  const peers = new Map<string, number>();
+  let bc: BroadcastChannel | null = null;
+  try { bc = new BroadcastChannel('glorr-online'); } catch { bc = null; }
+  bc?.addEventListener('message', (e: MessageEvent) => {
+    const id = e.data?.id as string | undefined;
+    if (id && id !== sid) peers.set(id, Date.now());
+  });
+  const beat = () => bc?.postMessage({ id: sid, t: Date.now() });
+  beat();
+  window.setInterval(() => {
+    const now = Date.now();
+    for (const [id, t] of peers) if (now - t > 6000) peers.delete(id);
+    beat();
+  }, 2000);
+  return {
+    get online(): number { return peers.size + 1; },
+    get visits(): number { return visits; },
+  };
+})();
+
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
 const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -302,6 +341,7 @@ function frame(): void {
   if (minimapAcc >= 0.25) {
     minimapAcc = 0;
     ui.drawMinimapFrame(sim.mapId);
+    ui.setStats(visitStats.online, visitStats.visits);
     // 右下延迟面板显示等效 RTT(含轻微抖动),与注入的输入延迟一致
     ui.setLatency(sim.lastLatencyMs);
     ui.setZoneText(biomeAt(self.x, self.y)?.name ?? mapData(sim.mapId).name);
@@ -365,6 +405,7 @@ g.__map = {
   observedLatency: sim.lastLatencyMs,
   get minimapZones() { return ui.isMinimapZones(); },
   get mapId() { return sim.mapId; },
+  get visitStats() { return { online: visitStats.online, visits: visitStats.visits }; },
   maps: MAPS.map((m) => ({ id: m.id, name: m.name, half: m.half, portals: m.portals.length, zones: m.zones.length })),
   switchMap: (id: string) => sim.switchMap(id),
   get pointerAng() { return self.pointerAng; },

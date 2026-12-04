@@ -854,6 +854,13 @@ export class Ui {
     return this.minimapZones;
   }
 
+  setStats(online: number, visits: number): void {
+    const a = document.getElementById('statsonline');
+    const b = document.getElementById('statsvisits');
+    if (a) a.textContent = String(online);
+    if (b) b.textContent = String(visits);
+  }
+
   setLatency(ms: number): void {
     const el = document.getElementById('pingspan');
     if (el) el.textContent = ms > 0 ? `${ms} 毫秒` : '';

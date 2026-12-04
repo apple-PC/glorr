@@ -385,6 +385,20 @@ export function drawDirectionArrow(
   ctx.restore();
 }
 
+/** 生物通用眼睛(深色点 + 高光) */
+function mobEyes(ctx: CanvasRenderingContext2D, ex: number, ey: number, er: number): void {
+  ctx.fillStyle = '#1d1d1d';
+  ctx.beginPath();
+  ctx.arc(-ex, ey, er, 0, TAU);
+  ctx.arc(ex, ey, er, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath();
+  ctx.arc(-ex - er * 0.25, ey - er * 0.25, er * 0.32, 0, TAU);
+  ctx.arc(ex - er * 0.25, ey - er * 0.25, er * 0.32, 0, TAU);
+  ctx.fill();
+}
+
 /** 生物绘制(朝上为基础朝向,ang 为朝向角) */
 export function drawMob(
   ctx: CanvasRenderingContext2D,
@@ -620,7 +634,8 @@ export function drawMob(
       ctx.shadowBlur = 0;
       break;
     }
-    case 'spider': {
+    case 'spider':
+    case 'spider_hel': {
       // 腿
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2;
@@ -697,6 +712,235 @@ export function drawMob(
       ctx.fill();
       break;
     }
+    // ---- 甲虫系(沙漠/冥界/金字塔/瓢虫变体) ----
+    case 'beetle': case 'beetle_hel': case 'beetle_mummy': case 'beetle_nazar': case 'beetle_pharaoh':
+    case 'ladybug_desert': case 'ladybug_jungle': {
+      ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.2, r * 0.08);
+      for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(s * r * 0.45, -r * 0.25 + i * r * 0.3); ctx.lineTo(s * r * 1.02, -r * 0.5 + i * r * 0.5); ctx.stroke();
+      }
+      ctx.fillStyle = shade(body, -22); ctx.beginPath(); ctx.ellipse(0, r * 0.12, r * 0.6, r * 0.76, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, -r * 0.42, r * 0.34, r * 0.3, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -r * 0.28); ctx.lineTo(0, r * 0.82); ctx.stroke();
+      mobEyes(ctx, r * 0.16, -r * 0.48, r * 0.07);
+      break;
+    }
+    // ---- 蝎子 ----
+    case 'scorpion': {
+      ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.2, r * 0.08);
+      for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(s * r * 0.4, -r * 0.4 + i * r * 0.28); ctx.lineTo(s * r * 1.05, -r * 0.6 + i * r * 0.42); ctx.stroke();
+      }
+      ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, r * 0.2, r * 0.52, r * 0.62, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * r * 0.72, -r * 0.5, r * 0.26, r * 0.18, s * 0.6, 0, TAU); ctx.fill(); ctx.stroke(); }
+      ctx.beginPath(); ctx.moveTo(0, r * 0.75); ctx.quadraticCurveTo(r * 0.9, r * 1.15, r * 0.35, r * 1.35); ctx.stroke();
+      ctx.fillStyle = shade(body, 30); ctx.beginPath(); ctx.arc(r * 0.35, r * 1.35, r * 0.12, 0, TAU); ctx.fill(); ctx.stroke();
+      mobEyes(ctx, r * 0.18, -r * 0.08, r * 0.07);
+      break;
+    }
+    // ---- 沙暴 / 挖掘者 ----
+    case 'sandstorm': case 'digger': {
+      ctx.fillStyle = body; ctx.globalAlpha = 0.85;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath(); ctx.ellipse(Math.sin(t * 2 + i) * r * 0.4, Math.cos(t * 2 + i) * r * 0.4,
+          r * (0.7 - i * 0.12), r * (0.6 - i * 0.1), t * 0.5 + i, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = 1; mobEyes(ctx, r * 0.18, -r * 0.05, r * 0.08);
+      break;
+    }
+    // ---- 火蚁 / 白蚁系 ----
+    case 'fire_ant': case 'baby_termite': case 'worker_termite': case 'soldier_termite': case 'termite_overmind': {
+      ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, r * 0.07);
+      for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(s * r * 0.34, -r * 0.3 + i * r * 0.3); ctx.lineTo(s * r * 0.9, -r * 0.6 + i * r * 0.5); ctx.stroke();
+      }
+      for (let i = 0; i < 3; i++) {
+        const sr = r * (0.5 - i * 0.07);
+        ctx.fillStyle = i === 0 ? shade(body, -18) : body;
+        ctx.beginPath(); ctx.ellipse(0, r * 0.55 - i * r * 0.55, sr, sr * 0.85, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      }
+      mobEyes(ctx, r * 0.13, -r * 0.55, r * 0.06);
+      break;
+    }
+    // ---- 仙人掌 ----
+    case 'cactus_mob': {
+      ctx.fillStyle = body; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.2, r * 0.09);
+      ctx.beginPath(); ctx.roundRect(-r * 0.28, -r * 0.85, r * 0.56, r * 1.7, r * 0.25); ctx.fill(); ctx.stroke();
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.roundRect(s * r * 0.3 - r * 0.14, -r * 0.3, r * 0.28, r * 0.7, r * 0.14); ctx.fill(); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1;
+      for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(-r * 0.2, i * r * 0.3); ctx.lineTo(r * 0.2, i * r * 0.3); ctx.stroke(); }
+      mobEyes(ctx, r * 0.13, -r * 0.5, r * 0.07);
+      break;
+    }
+    // ---- 蜈蚣变体 ----
+    case 'centipede_desert': case 'centipede_jungle': case 'centipede_hel': {
+      ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, r * 0.07);
+      for (let i = 0; i < 6; i++) {
+        const y = r * 0.75 - i * r * 0.3;
+        ctx.fillStyle = i % 2 ? shade(body, -16) : body;
+        ctx.beginPath(); ctx.ellipse(0, y, r * (0.46 - i * 0.03), r * 0.22, 0, 0, TAU); ctx.fill(); ctx.stroke();
+        for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * r * 0.4, y); ctx.lineTo(s * r * 0.75, y - r * 0.18); ctx.stroke(); }
+      }
+      mobEyes(ctx, r * 0.16, -r * 0.9, r * 0.07);
+      break;
+    }
+    // ---- 螃蟹 ----
+    case 'crab': case 'crab_mecha': {
+      ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.2, r * 0.08);
+      for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(s * r * 0.5, -r * 0.3 + i * r * 0.3); ctx.lineTo(s * r * 1.1, -r * 0.55 + i * r * 0.5); ctx.stroke();
+      }
+      ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72, r * 0.5, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * r * 0.78, -r * 0.45, r * 0.28, r * 0.2, s * 0.5, 0, TAU); ctx.fill(); ctx.stroke(); }
+      mobEyes(ctx, r * 0.2, -r * 0.12, r * 0.08);
+      break;
+    }
+
+    // ---- 水母 ----
+    case 'jellyfish': {
+      ctx.fillStyle = body; ctx.globalAlpha = 0.85; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, r * 0.07);
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.75, Math.PI, 0);
+      ctx.lineTo(r * 0.75, r * 0.2); ctx.quadraticCurveTo(0, r * 0.42, -r * 0.75, r * 0.2); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = shade(body, 40); ctx.lineWidth = Math.max(1, r * 0.06);
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath(); ctx.moveTo(i * r * 0.24, r * 0.3);
+        ctx.quadraticCurveTo(i * r * 0.3 + Math.sin(t * 3 + i) * r * 0.12, r * 0.8, i * r * 0.24, r * 1.1); ctx.stroke();
+      }
+      ctx.globalAlpha = 1; mobEyes(ctx, r * 0.18, -r * 0.1, r * 0.07);
+      break;
+    }
+    // ---- 海星 ----
+    case 'starfish_mob': {
+      ctx.fillStyle = body; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.2, r * 0.08);
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 5;
+        const rr = i % 2 ? r * 0.38 : r;
+        const px = Math.cos(a) * rr;
+        const py = Math.sin(a) * rr;
+        if (!i) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke(); mobEyes(ctx, r * 0.14, -r * 0.1, r * 0.08);
+      break;
+    }
+    // ---- 贝壳 / 海绵 ----
+    case 'shell_mob': case 'sponge_mob': {
+      ctx.fillStyle = body; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.2, r * 0.08);
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 0.8, r * 0.6, 0, Math.PI, TAU); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.2;
+      for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(0, r * 0.45); ctx.lineTo(i * r * 0.3, -r * 0.5); ctx.stroke(); }
+      mobEyes(ctx, r * 0.16, r * 0.05, r * 0.07);
+      break;
+    }
+    // ---- 方块 / 气泡 / 假人 / 赌徒 ----
+    case 'square_mob': case 'bubble_mob': case 'target_dummy': case 'gambler': {
+      ctx.fillStyle = body; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.2, r * 0.08);
+      if (def.id === 'bubble_mob') {
+        ctx.globalAlpha = 0.65; ctx.beginPath(); ctx.arc(0, 0, r * 0.8, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.globalAlpha = 0.8; ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.ellipse(-r * 0.3, -r * 0.3, r * 0.2, r * 0.12, -0.6, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+      } else {
+        ctx.beginPath(); ctx.roundRect(-r * 0.68, -r * 0.68, r * 1.36, r * 1.36, r * 0.12); ctx.fill(); ctx.stroke();
+      }
+      mobEyes(ctx, r * 0.2, -r * 0.05, r * 0.09);
+      break;
+    }
+    // ---- 螳螂 / 叶虫 ----
+    case 'mantis': case 'leafbug': {
+      ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, r * 0.07);
+      for (const s of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(s * r * 0.3, -r * 0.2); ctx.lineTo(s * r * 0.85, -r * 0.65); ctx.lineTo(s * r * 0.7, -r * 0.9); ctx.stroke();
+      }
+      ctx.fillStyle = body; ctx.strokeStyle = INK;
+      ctx.beginPath(); ctx.ellipse(0, r * 0.25, r * 0.42, r * 0.65, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, -r * 0.45, r * 0.24, r * 0.24, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      mobEyes(ctx, r * 0.12, -r * 0.5, r * 0.06);
+      break;
+    }
+    // ---- 蛾 / 萤火虫 / 苍蝇 ----
+    case 'moth': case 'firefly': case 'fly': {
+      ctx.fillStyle = shade(body, 50); ctx.globalAlpha = 0.8;
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * r * 0.6, -r * 0.1, r * 0.5, r * 0.3, s * 0.5, 0, TAU); ctx.fill(); }
+      ctx.globalAlpha = 1; ctx.fillStyle = body; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, r * 0.07);
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 0.26, r * 0.62, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -r * 0.58, r * 0.22, 0, TAU); ctx.fill(); ctx.stroke();
+      mobEyes(ctx, r * 0.09, -r * 0.62, r * 0.05);
+      break;
+    }
+    // ---- 黄蜂变体 ----
+    case 'wasp': case 'wasp_hel': case 'wasp_mecha': {
+      ctx.fillStyle = shade(body, 40); ctx.globalAlpha = 0.75;
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * r * 0.55, -r * 0.15, r * 0.48, r * 0.22, s * 0.6, 0, TAU); ctx.fill(); }
+      ctx.globalAlpha = 1; ctx.fillStyle = body; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, r * 0.07);
+      ctx.beginPath(); ctx.ellipse(0, r * 0.2, r * 0.32, r * 0.6, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = shade(body, -70); ctx.lineWidth = Math.max(1.5, r * 0.12);
+      for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.moveTo(-r * 0.3, r * 0.1 + i * r * 0.3); ctx.lineTo(r * 0.3, r * 0.1 + i * r * 0.3); ctx.stroke(); }
+      mobEyes(ctx, r * 0.14, -r * 0.35, r * 0.06);
+      break;
+    }
+    // ---- 幽灵 / 墓碑 ----
+    case 'ghost': case 'tomb': {
+      ctx.globalAlpha = def.id === 'ghost' ? 0.78 : 1;
+      ctx.fillStyle = body; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.2, r * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.65, r * 0.7); ctx.lineTo(-r * 0.65, -r * 0.2);
+      ctx.arc(0, -r * 0.2, r * 0.65, Math.PI, 0); ctx.lineTo(r * 0.65, r * 0.7);
+      for (let i = 0; i < 3; i++) ctx.quadraticCurveTo(r * (0.45 - i * 0.45), r * (1.05 - (i % 2) * 0.3), r * (0.22 - i * 0.45), r * 0.7);
+      ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1;
+      mobEyes(ctx, r * 0.2, -r * 0.25, r * 0.09);
+      break;
+    }
+    // ---- 水蛭 / 蟑螂 / 银鱼虫 ----
+    case 'leech': case 'roach': case 'silverfish': {
+      ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, r * 0.07);
+      for (let i = 0; i < 5; i++) {
+        const y = r * 0.7 - i * r * 0.35;
+        ctx.fillStyle = i % 2 ? shade(body, -14) : body;
+        ctx.beginPath(); ctx.ellipse(0, y, r * (0.42 - i * 0.03), r * 0.2, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      }
+      mobEyes(ctx, r * 0.12, -r * 0.85, r * 0.06);
+      break;
+    }
+    // ---- 垃圾 / 木桶 / 蚁洞 / 白蚁丘 ----
+    case 'garbage': case 'barrel': case 'ant_hole': case 'termite_mound': {
+      ctx.fillStyle = body; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.2, r * 0.09);
+      ctx.beginPath(); ctx.roundRect(-r * 0.62, -r * 0.72, r * 1.24, r * 1.44, r * 0.14); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = Math.max(1.5, r * 0.1);
+      for (const yy of [-r * 0.32, r * 0.3]) { ctx.beginPath(); ctx.moveTo(-r * 0.6, yy); ctx.lineTo(r * 0.6, yy); ctx.stroke(); }
+      mobEyes(ctx, r * 0.2, -r * 0.15, r * 0.08);
+      break;
+    }
+    // ---- 机械花 ----
+    case 'mecha_flower': {
+      ctx.fillStyle = '#9aa2a8'; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.2, r * 0.08);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU;
+        ctx.beginPath(); ctx.ellipse(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, r * 0.3, r * 0.18, a, 0, TAU); ctx.fill(); ctx.stroke();
+      }
+      ctx.fillStyle = body; ctx.beginPath(); ctx.arc(0, 0, r * 0.4, 0, TAU); ctx.fill(); ctx.stroke();
+      mobEyes(ctx, r * 0.14, -r * 0.06, r * 0.08);
+      break;
+    }
+    // ---- 蚁后 / 蚁卵 ----
+    case 'queen_ant': case 'ant_egg_mob': {
+      ctx.fillStyle = body; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.2, r * 0.08);
+      ctx.beginPath(); ctx.ellipse(0, r * 0.35, r * 0.6, r * 0.72, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, -r * 0.52, r * 0.3, r * 0.28, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      mobEyes(ctx, r * 0.13, -r * 0.55, r * 0.06);
+      break;
+    }
+    // ---- 蠕虫 ----
+    case 'worm': {
+      ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, r * 0.07);
+      for (let i = 0; i < 7; i++) {
+        const y = r * 0.85 - i * r * 0.28;
+        ctx.fillStyle = i % 2 ? shade(body, -16) : body;
+        ctx.beginPath(); ctx.ellipse(Math.sin(t * 3 + i) * r * 0.18, y, r * 0.4, r * 0.2, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      }
+      mobEyes(ctx, r * 0.12, -r * 0.9, r * 0.06);
+      break;
+    }
+
     default: {
       ctx.fillStyle = body;
       ctx.strokeStyle = INK;

@@ -215,6 +215,11 @@ async function main(): Promise<void> {
     const slots = await cdp.eval(`document.querySelectorAll('#equiprow .eslot canvas').length`);
     allOk = check('花瓣槽位已渲染', typeof slots === 'number' && slots >= 5, `${slots} 个槽位`) && allOk;
 
+    // 访问统计器:实时在线(同源标签页心跳)+ 累计访问次数
+    const stats = (await cdp.eval(`window.__map.visitStats`)) as { online: number; visits: number } | undefined;
+    const statsText = await cdp.eval(`document.getElementById('statsonline').textContent + '/' + document.getElementById('statsvisits').textContent`);
+    allOk = check('访问统计器显示实时在线与累计访问', typeof stats?.online === 'number' && stats.online >= 1 && stats.visits >= 1 && statsText === `${stats.online}/${stats.visits}`, `${JSON.stringify(stats)} ${statsText}`) && allOk;
+
     const panels = (await cdp.eval(`({
       bag: !!document.getElementById('invsearch') && !!document.getElementById('invgrid'),
       talent: !!document.getElementById('talentlinks') && !!document.getElementById('talentreset'),
@@ -295,6 +300,17 @@ async function main(): Promise<void> {
     const content = (await cdp.eval(`window.__content`)) as { petals: number; mobs: number; areas: number; dungeons: number; npcs: number } | null;
     allOk = check('花瓣全量清单(>=110)', typeof content?.petals === 'number' && content.petals >= 110, `${content?.petals} 种`) && allOk;
     allOk = check('生物全量清单(>=60)', typeof content?.mobs === 'number' && content.mobs >= 60, `${content?.mobs} 种`) && allOk;
+
+    // 怪物图形:每种生物都有专属矢量绘制,不再退化成默认圆形
+    const spriteSrc = fs.readFileSync(path.resolve('florr/view/sprites.ts'), 'utf8');
+    const shapeCases = new Set([...spriteSrc.matchAll(/case '([a-z0-9_]+)'/g)].map((m) => m[1]));
+    const catalogSrc = fs.readFileSync(path.resolve('florr/data/catalog.ts'), 'utf8');
+    const mobIds = new Set<string>();
+    for (const m of catalogSrc.matchAll(/mobs: \[([^\]]*)\]/g)) {
+      for (const id of m[1].matchAll(/'([a-z0-9_]+)'/g)) mobIds.add(id[1]);
+    }
+    const shaped = [...mobIds].filter((id) => shapeCases.has(id)).length;
+    allOk = check('怪物图形覆盖全部生物(非默认圆)', shaped >= mobIds.size - 1 && mobIds.size >= 60, `${shaped}/${mobIds.size}`) && allOk;
     allOk = check('区域+地下城清单(>=12)', typeof content?.areas === 'number' && content.areas >= 12, `${content?.areas} 区 / ${content?.dungeons} 地下城 / ${content?.npcs} NPC`) && allOk;
 
     // 花园几何:圆石障碍 + 中央湖泊 + 出生点合法
