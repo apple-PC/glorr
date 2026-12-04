@@ -54,6 +54,8 @@ export class Ui {
   private drag: { uid: number; slot: number; moved: boolean } | null = null;
   private playerSig = '';
   private hudAvatarDrawn = false;
+  /** M 键切换小地图刷怪分区 */
+  private minimapZones = false;
 
   // DOM
   private hud = document.getElementById('hud')!;
@@ -126,7 +128,7 @@ export class Ui {
     document.getElementById('bagbtn')!.addEventListener('click', () => this.toggleInventory());
     document.getElementById('invsearch')?.addEventListener('input', () => this.buildInventory());
     document.getElementById('talentbtn')!.addEventListener('click', () => this.toggleTalents());
-    document.getElementById('bestbtn')!.addEventListener('click', () => this.toggleBestiary());
+    document.getElementById('bestbtn')?.addEventListener('click', () => this.toggleBestiary());
     document.getElementById('hudpetbtn')?.addEventListener('click', () => this.toggleBestiary());
     document.getElementById('craftclose')!.addEventListener('click', () => this.craftModal.classList.add('hidden'));
     for (const btn of document.querySelectorAll<HTMLElement>('[data-close]')) {
@@ -838,7 +840,17 @@ export class Ui {
       this.net,
       WORLD.radius,
       WORLD.safeRadius,
+      this.minimapZones,
     );
+  }
+
+  toggleMinimapZones(): void {
+    this.minimapZones = !this.minimapZones;
+    this.toast(this.minimapZones ? '小地图：刷怪分区' : '小地图：轮廓');
+  }
+
+  isMinimapZones(): boolean {
+    return this.minimapZones;
   }
 
   setLatency(ms: number): void {

@@ -192,15 +192,6 @@ function quitToMenu(): void {
   enterMenu();
 }
 
-function useTalent(kind: 'speed' | 'magnet' | 'heal'): void {
-  sim.talent(kind);
-  const names: Record<string, string> = { speed: '加速', magnet: '磁铁', heal: '治疗' };
-  ui.toast(`天赋 · ${names[kind]}`);
-}
-for (const b of document.querySelectorAll<HTMLButtonElement>('[data-talent]')) {
-  b.addEventListener('click', () => useTalent(b.dataset.talent as 'speed' | 'magnet' | 'heal'));
-}
-
 /** 姿态:右键/Shift 收拢防御(-1),左键/空格 张开攻击(+1),否则常态 */
 function currentStance(): -1 | 0 | 1 {
   if (input.mouseRight || input.isDown('shift')) return -1;
@@ -232,10 +223,8 @@ window.addEventListener('keydown', (e) => {
   if (running && (e.key === 'x' || e.key === 'X')) { ui.toggleTalents(); return; }
   if (running && (e.key === 'c' || e.key === 'C')) { ui.toggleCraft(); return; }
   if (running && (e.key === 'v' || e.key === 'V')) { ui.toggleBestiary(); return; }
-  // 技能键避让面板:加速 Q / 磁铁 E / 治疗 R
-  if (e.key === 'q' || e.key === 'Q') { useTalent('speed'); return; }
-  if (e.key === 'e' || e.key === 'E') { useTalent('magnet'); return; }
-  if (e.key === 'r' || e.key === 'R') { useTalent('heal'); return; }
+  // M 键切换小地图刷怪分区
+  if (e.key === 'm' || e.key === 'M') { ui.toggleMinimapZones(); return; }
   if (e.key === 'Enter') { e.preventDefault(); ui.focusChat(); return; }
   if (/^[0-9]$/.test(e.key)) {
     ui.equipEntry(e.key === '0' ? 9 : Number(e.key) - 1);
@@ -372,6 +361,7 @@ g.__map = {
   inputLatency: INPUT_LATENCY,
   inputLatencyRange: [INPUT_LATENCY_MIN, INPUT_LATENCY_MAX],
   observedLatency: sim.lastLatencyMs,
+  get minimapZones() { return ui.isMinimapZones(); },
   get pointerAng() { return self.pointerAng; },
   get pointerLen() { return self.pointerLen; },
   get pointerTip() {

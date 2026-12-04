@@ -1402,14 +1402,19 @@ html,body{
 /* ===================================================================
    2026-11-29 实机截图对齐:去掉乱飘的按键,面板改回原版配色
    =================================================================== */
-/* 转速盘与任务框不再占用画面;能力键恢复显示并贴在左下聊天框上方 */
+/* 转速盘与任务框不再占用画面 */
 #rotwrap,#questbox{display:none!important;}
-#talentbar{display:flex!important;}
-/* 功能键收进左上角图标行,不再从右下角飘出来 */
-#actionbar{top:8px;left:158px;right:auto;bottom:auto;flex-direction:row;gap:3px;z-index:9;}
-.abtn{width:29px;height:29px;border-radius:5px;}
-.abtn svg{width:17px;height:17px;}
-.abtn .akey{display:none;}
+/* 左下角:背包 Z / 天赋 X / 合成 C 三键,斜置贴在聊天框上方 */
+#actionbar{
+  top:auto;left:12px;right:auto;bottom:146px;
+  flex-direction:row;gap:0;z-index:25;
+  transform:rotate(-16deg);transform-origin:bottom left;
+}
+.abtn{width:42px;height:42px;border-radius:4px;}
+.abtn:nth-child(2){margin-left:8px;}
+.abtn:nth-child(3){margin-left:16px;}
+.abtn svg{width:24px;height:24px;}
+.abtn .akey{display:block;right:-5px;bottom:-5px;font-size:10px;}
 /* 玩家列表贴在小地图下方,不压在底部 */
 #playerlist{top:178px;right:8px;bottom:auto;}
 

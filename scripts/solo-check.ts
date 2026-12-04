@@ -220,11 +220,14 @@ async function main(): Promise<void> {
       talent: !!document.getElementById('talentlinks') && !!document.getElementById('talentreset'),
       craft: !!document.getElementById('craftgrid'),
       tabs: document.querySelectorAll('#settingsmodal .stab').length,
-      abilityVisible: getComputedStyle(document.getElementById('talentbar')).display !== 'none'
-    })`)) as { bag: boolean; talent: boolean; craft: boolean; tabs: number; abilityVisible: boolean } | null;
+      noTalentBar: document.getElementById('talentbar') === null,
+      abilityKeys: [...document.querySelectorAll('#actionbar .abtn .akey')].map((e) => e.textContent).join(''),
+      abilityVisible: getComputedStyle(document.getElementById('actionbar')).display !== 'none'
+    })`)) as { bag: boolean; talent: boolean; craft: boolean; tabs: number; noTalentBar: boolean; abilityKeys: string; abilityVisible: boolean } | null;
     allOk = check('背包/天赋/合成面板已按截图重做', panels?.bag === true && panels.talent === true && panels.craft === true) && allOk;
     allOk = check('设置标签页齐全(5 个)', panels?.tabs === 5, `${panels?.tabs} 个`) && allOk;
-    allOk = check('左下能力键已恢复显示', panels?.abilityVisible === true) && allOk;
+    allOk = check('Q/E/R 天赋按钮已删除', panels?.noTalentBar === true) && allOk;
+    allOk = check('左下三键为 Z/X/C 背包天赋合成', panels?.abilityKeys === 'ZXC' && panels?.abilityVisible === true, panels?.abilityKeys) && allOk;
 
     // 面板快捷键: Z 背包 / X 天赋 / C 合成,互斥切换且再按一次关闭
     const key = (k: string) => `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }))`;
@@ -277,8 +280,16 @@ async function main(): Promise<void> {
     allOk = check('箭头尖落在鼠标下方', tipDx < 26 && tipDy > 0 && tipDy < 30, `tip=${JSON.stringify(tip)} 鼠标=${JSON.stringify(ptr)}`) && allOk;
 
     // Q/E/R 三个能力键横排贴在左下聊天框上方
-    const bar = (await cdp.eval(`(() => { const b=document.getElementById('talentbar').getBoundingClientRect(); const c=document.getElementById('chatwrap').getBoundingClientRect(); return { bBottom:b.bottom, cTop:c.top, bLeft:b.left, bW:b.width }; })()`)) as { bBottom: number; cTop: number; bLeft: number; bW: number };
-    allOk = check('能力键横排在聊天框上方', bar.bBottom <= bar.cTop + 8 && bar.bLeft < 200 && bar.bW > 100, JSON.stringify(bar)) && allOk;
+    const bar = (await cdp.eval(`(() => { const b=document.getElementById('actionbar').getBoundingClientRect(); const c=document.getElementById('chatwrap').getBoundingClientRect(); return { bBottom:b.bottom, cTop:c.top, bLeft:b.left, bW:b.width }; })()`)) as { bBottom: number; cTop: number; bLeft: number; bW: number };
+    allOk = check('Z/X/C 三键横排在聊天框上方', bar.bBottom <= bar.cTop + 8 && bar.bLeft < 200 && bar.bW > 100, JSON.stringify(bar)) && allOk;
+
+    // M 键切换小地图刷怪分区
+    const zoneOff = await cdp.eval(`window.__map.minimapZones === false`);
+    await cdp.eval(key('m'));
+    const zoneOn = await cdp.eval(`window.__map.minimapZones === true`);
+    await cdp.eval(key('m'));
+    const zoneBack = await cdp.eval(`window.__map.minimapZones === false`);
+    allOk = check('M 键切换小地图刷怪分区', zoneOff === true && zoneOn === true && zoneBack === true) && allOk;
 
     // 全内容数据层:花瓣/生物/区域清单必须铺满(防止重写时退化回旧 17 种)
     const content = (await cdp.eval(`window.__content`)) as { petals: number; mobs: number; areas: number; dungeons: number; npcs: number } | null;
