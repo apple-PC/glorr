@@ -1,6 +1,6 @@
 // glorr 花园静态底图:一次性把草地/湖泊/圆石/装饰/传送门烘焙到离屏画布
 // 运行时每帧只 blit 该画布(按可视区域自动裁剪) + 叠加水波动画
-import { BIOMES, BOULDERS, GARDEN_HALF, LAKE, PORTALS } from '@/sim/geometry';
+import { BIOMES, BOULDERS, GARDEN_HALF, LAKE, MAZE, MAZE_CELL, MAZE_N, PORTALS } from '@/sim/geometry';
 import { TAU } from '@/sim/math';
 
 const S = 0.6; // 世界->画布缩放(6400 世界单位 -> 3840 画布像素)
@@ -116,6 +116,17 @@ function build(): HTMLCanvasElement {
   // 草地底色
   ctx.fillStyle = '#46a35c';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 原版花园迷宫墙:深绿区域(小地图中对应黑色),通道保留亮绿
+  const mcell = MAZE_CELL * S;
+  ctx.fillStyle = '#2d7a45';
+  for (let gy = 0; gy < MAZE_N; gy++) {
+    for (let gx = 0; gx < MAZE_N; gx++) {
+      if (MAZE[gy * MAZE_N + gx] === 1) {
+        ctx.fillRect(gx * mcell, gy * mcell, mcell + 1, mcell + 1);
+      }
+    }
+  }
 
   // 大块明暗草斑(不规则斑块,打破均匀感)
   const prng = mulberry32(2025);

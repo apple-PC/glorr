@@ -227,7 +227,7 @@ async function main(): Promise<void> {
     allOk = check('背包/天赋/合成面板已按截图重做', panels?.bag === true && panels.talent === true && panels.craft === true) && allOk;
     allOk = check('设置标签页齐全(5 个)', panels?.tabs === 5, `${panels?.tabs} 个`) && allOk;
     allOk = check('Q/E/R 天赋按钮已删除', panels?.noTalentBar === true) && allOk;
-    allOk = check('左下三键为 Z/X/C 背包天赋合成', panels?.abilityKeys === 'ZXC' && panels?.abilityVisible === true, panels?.abilityKeys) && allOk;
+    allOk = check('左下三键为 Z/X/C 背包天赋合成', panels?.abilityKeys?.replace(/[\[\]]/g, '') === 'ZXC' && panels?.abilityVisible === true, panels?.abilityKeys) && allOk;
 
     // 面板快捷键: Z 背包 / X 天赋 / C 合成,互斥切换且再按一次关闭
     const key = (k: string) => `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }))`;
@@ -280,8 +280,8 @@ async function main(): Promise<void> {
     allOk = check('箭头尖落在鼠标下方', tipDx < 26 && tipDy > 0 && tipDy < 30, `tip=${JSON.stringify(tip)} 鼠标=${JSON.stringify(ptr)}`) && allOk;
 
     // Q/E/R 三个能力键横排贴在左下聊天框上方
-    const bar = (await cdp.eval(`(() => { const b=document.getElementById('actionbar').getBoundingClientRect(); const c=document.getElementById('chatwrap').getBoundingClientRect(); return { bBottom:b.bottom, cTop:c.top, bLeft:b.left, bW:b.width }; })()`)) as { bBottom: number; cTop: number; bLeft: number; bW: number };
-    allOk = check('Z/X/C 三键横排在聊天框上方', bar.bBottom <= bar.cTop + 8 && bar.bLeft < 200 && bar.bW > 100, JSON.stringify(bar)) && allOk;
+    const bar = (await cdp.eval(`(() => { const b=document.getElementById('actionbar').getBoundingClientRect(); const c=document.getElementById('chatwrap').getBoundingClientRect(); return { bBottom:b.bottom, bTop:b.top, bH:b.height, cTop:c.top, bLeft:b.left, bW:b.width }; })()`)) as { bBottom: number; bTop: number; bH: number; cTop: number; bLeft: number; bW: number };
+    allOk = check('Z/X/C 三键竖排在左下聊天框左侧', bar.bLeft < 40 && bar.bH > 130 && bar.bTop < bar.cTop && bar.bBottom > bar.cTop, JSON.stringify(bar)) && allOk;
 
     // M 键切换小地图刷怪分区
     const zoneOff = await cdp.eval(`window.__map.minimapZones === false`);

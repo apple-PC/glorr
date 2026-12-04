@@ -281,31 +281,37 @@ export function drawFlower(
     ctx.stroke();
   }
 
-  // 花心:原版是偏暖的亮黄,描边比生物浅,不是深灰粗框
-  ctx.fillStyle = opts.color ?? '#ffd83b';
-  ctx.strokeStyle = '#d2a42d';
+  // 花心:原版是明亮暖黄 + 深黄描边
+  ctx.fillStyle = opts.color ?? '#ffe14a';
+  ctx.strokeStyle = '#b9962a';
   ctx.lineWidth = Math.max(1.5, r * 0.1);
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, TAU);
   ctx.fill();
   ctx.stroke();
 
-  // 表情:原版是两只小黑点 + 浅笑,始终正立(不随移动旋转)
-  const lookX = Math.cos(ang) * r * 0.035;
-  const lookY = Math.sin(ang) * r * 0.035;
-  ctx.fillStyle = '#343026';
+  // 表情:两只竖立长眼 + 高光,张嘴大笑(florr 原版笑脸)
+  const lookX = Math.cos(ang) * r * 0.03;
+  const lookY = Math.sin(ang) * r * 0.03;
+  ctx.fillStyle = '#2b2b2b';
   ctx.beginPath();
-  ctx.arc(-r * 0.24 + lookX, -r * 0.1 + lookY, r * 0.09, 0, TAU);
-  ctx.arc(r * 0.24 + lookX, -r * 0.1 + lookY, r * 0.09, 0, TAU);
+  ctx.ellipse(-r * 0.25 + lookX, -r * 0.19 + lookY, r * 0.095, r * 0.19, 0, 0, TAU);
   ctx.fill();
-  // 笑嘴:控制点在下方才是微笑(此前画成皱眉)
-  ctx.strokeStyle = '#343026';
-  ctx.lineWidth = Math.max(1.5, r * 0.085);
-  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(-r * 0.24, r * 0.22);
-  ctx.quadraticCurveTo(0, r * 0.5, r * 0.24, r * 0.22);
-  ctx.stroke();
+  ctx.ellipse(r * 0.25 + lookX, -r * 0.19 + lookY, r * 0.095, r * 0.19, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath();
+  ctx.arc(-r * 0.27 + lookX, -r * 0.25 + lookY, r * 0.035, 0, TAU);
+  ctx.arc(r * 0.23 + lookX, -r * 0.25 + lookY, r * 0.035, 0, TAU);
+  ctx.fill();
+  // 张嘴笑:黑色弯月,两端上扬
+  ctx.fillStyle = '#2b2b2b';
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.32, r * 0.19);
+  ctx.quadraticCurveTo(0, r * 0.62, r * 0.32, r * 0.19);
+  ctx.quadraticCurveTo(0, r * 0.34, -r * 0.32, r * 0.19);
+  ctx.fill();
   ctx.restore();
 
   // 名字

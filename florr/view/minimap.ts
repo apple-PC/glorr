@@ -1,5 +1,5 @@
 // glorr 小地图:默认黑白轮廓(湖泊/圆石/边界/传送门),M 键切换刷怪分区
-import { BIOMES, BOULDERS, GARDEN_HALF, LAKE, PORTALS, ZONES } from '@/sim/geometry';
+import { GARDEN_HALF, MAZE, MAZE_N, PORTALS, ZONES } from '@/sim/geometry';
 import { TAU } from '@/sim/math';
 import type { GameConn } from '@/sim/conn';
 
@@ -67,26 +67,15 @@ export function drawMinimap(
   c.lineWidth = 1.5;
   c.strokeRect(inset, inset, size - inset * 2, size - inset * 2);
 
-  // 湖泊轮廓
-  c.beginPath();
-  c.ellipse(cx, cy, LAKE.rx * scale, LAKE.ry * scale, 0, 0, TAU);
-  c.strokeStyle = 'rgba(255,255,255,0.8)';
-  c.lineWidth = 1.2;
-  c.stroke();
-
-  // 圆石轮廓
-  c.fillStyle = 'rgba(255,255,255,0.55)';
-  for (const b of BOULDERS) {
-    c.beginPath();
-    c.arc(cx + b.x * scale, cy + b.y * scale, Math.max(0.7, b.r * scale), 0, TAU);
-    c.fill();
-  }
-
-  // 生态区轮廓(细白线,不填充,保持黑白地图观感)
-  c.strokeStyle = 'rgba(255,255,255,0.28)';
-  c.lineWidth = 1;
-  for (const b of BIOMES) {
-    c.strokeRect(cx + b.x0 * scale, cy + b.y0 * scale, (b.x1 - b.x0) * scale, (b.y1 - b.y0) * scale);
+  // 原版花园迷宫轮廓:黑底白色通道(64x64 网格)
+  const cell = (size - inset * 2) / MAZE_N;
+  c.fillStyle = '#e6f4e9';
+  for (let gy = 0; gy < MAZE_N; gy++) {
+    for (let gx = 0; gx < MAZE_N; gx++) {
+      if (MAZE[gy * MAZE_N + gx] === 0) {
+        c.fillRect(inset + gx * cell, inset + gy * cell, cell + 0.7, cell + 0.7);
+      }
+    }
   }
 
   // 传送门:小绿点
