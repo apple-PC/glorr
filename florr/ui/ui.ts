@@ -616,7 +616,8 @@ export class Ui {
         const s = self.slotList[i];
         if (s) {
           drawPetalIcon(c, s.id, 22, 21, 15, s.rarity);
-          el.style.background = RARITY_COLORS[s.rarity] ?? '#8a8f95';
+          // 原版底部槽位统一青色卡片,稀有度靠图标与槽底文字区分
+          el.style.background = 'linear-gradient(180deg,#4fd6e8,#2ba7c4 60%,#1d87a8)';
           // 槽底显示稀有度名称,不混英文
           label.textContent = rarityName(s.rarity);
           el.title = `${getPetal(s.id).name} · ${rarityName(s.rarity)}(${Math.round(s.hpPct * 100)}% 耐久)`;

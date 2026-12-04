@@ -1338,6 +1338,30 @@ html,body{
 .chatline{font-size:11px;border-radius:4px;border:2px solid var(--o-ink);}
 #chatinput{border-radius:5px;border:3px solid var(--o-ink);font-weight:700;}
 
+/* ---- 原版 HUD 细节对齐:左上彩色小键 / 血量文字 / 任务框 / 青色花瓣槽 ---- */
+#iconrow { top: 8px; left: 8px; gap: 4px; }
+#iconrow .iconbtn { width: 30px; height: 30px; border-radius: 5px; border-width: 2px; }
+#iconrow .iconbtn:nth-child(1) { background: #6cc24a; }
+#iconrow .iconbtn:nth-child(2) { background: #d9534f; }
+#iconrow .iconbtn:nth-child(3) { background: #4d7fd0; }
+#iconrow .iconbtn:nth-child(4) { background: #e0c23c; }
+#iconrow .iconbtn:nth-child(5) { background: #e05252; }
+#hudplayer { top: 46px; left: 8px; }
+#hptext {
+  display: block; margin-top: 2px; font-size: 10px; font-weight: 900; color: #fff;
+  text-shadow: 0 1.5px 0 #000, 1px 0 0 #000, -1px 0 0 #000;
+}
+#questbox {
+  display: block; top: 8px; right: 170px; min-width: 180px;
+  padding: 6px 10px; border-radius: 5px; border: 3px solid rgba(0,0,0,.45);
+  background: rgba(18,32,22,.85); color: #8fe39a;
+}
+#questbox b { font-size: 13px; color: #8fe39a; }
+#questbox span { font-size: 11px; color: rgba(255,255,255,.78); }
+#questbox .qbar { margin-top: 4px; height: 7px; border: 1px solid rgba(0,0,0,.5); border-radius: 3px; background: rgba(0,0,0,.4); overflow: hidden; }
+#questbox .qbar > div { height: 100%; width: 12%; background: linear-gradient(90deg,#9fe3a8,#e8f5b0); }
+.eslot:not(.locked) { background: linear-gradient(180deg,#4fd6e8,#2ba7c4 60%,#1d87a8); }
+
 /* ---- 右下访问统计器 ---- */
 #statspanel{
   position:fixed;right:8px;bottom:52px;z-index:24;
@@ -1413,7 +1437,7 @@ html,body{
    2026-11-29 实机截图对齐:去掉乱飘的按键,面板改回原版配色
    =================================================================== */
 /* 转速盘与任务框不再占用画面 */
-#rotwrap,#questbox{display:none!important;}
+#rotwrap{display:none!important;}
 /* 左下角:背包 Z / 天赋 X / 合成 C 三键,正立竖排彩色方键(florr 原版) */
 #actionbar{
   top:auto;left:8px;right:auto;bottom:12px;

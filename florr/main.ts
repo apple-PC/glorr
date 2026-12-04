@@ -342,6 +342,8 @@ function frame(): void {
     minimapAcc = 0;
     ui.drawMinimapFrame(sim.mapId);
     ui.setStats(visitStats.online, visitStats.visits);
+    const hpEl = document.getElementById('hptext');
+    if (hpEl && s && s.maxHp > 0) hpEl.textContent = `血量:${((s.hp / s.maxHp) * 100).toFixed(2)}%`;
     // 右下延迟面板显示等效 RTT(含轻微抖动),与注入的输入延迟一致
     ui.setLatency(sim.lastLatencyMs);
     ui.setZoneText(biomeAt(self.x, self.y)?.name ?? mapData(sim.mapId).name);
