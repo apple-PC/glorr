@@ -1,6 +1,6 @@
 // glorr 世界渲染:背景 / 实体 / 粒子 / 浮动文字
 import { DROP_DESPAWN, RARITY_COLORS, rarityName, textOn } from '@/data/rules';
-import { BIOMES, GARDEN_HALF, LAKE } from '@/sim/geometry';
+import { BIOMES, GARDEN_HALF, LAKE, mapData } from '@/sim/geometry';
 import { getGardenCanvas } from '@/view/garden';
 import { MOBS } from '@/data/mobs';
 import { getPetal, orbitRadius, rotationSpeed } from '@/data/petals';
@@ -17,6 +17,8 @@ export interface SelfView {
   pointerAng: number;
   /** 花朵到鼠标的距离:箭头长度动态变化,箭头头正好落在鼠标处 */
   pointerLen: number;
+  /** 当前地图 id */
+  mapId: string;
   hpPct: number;
   invuln: boolean;
   slotAngles: number[];
@@ -35,6 +37,7 @@ void ZONE_TINT;
 
 export class Renderer {
   private mobAngles = new Map<number, number>();
+  private currentMap = 'garden';
   floats: FloatText[] = [];
 
   constructor(private canvas: HTMLCanvasElement) {}
@@ -64,6 +67,7 @@ export class Renderer {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const z = camera.zoom;
+    this.currentMap = self.mapId;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#1b2a20';
@@ -93,19 +97,20 @@ export class Renderer {
   // ---------- 背景 ----------
 
   private drawBackground(ctx: CanvasRenderingContext2D, cam: Camera, w: number, h: number, time: number): void {
-    const H = GARDEN_HALF;
-    // 程序化花园底图(草地/湖泊/圆石/装饰/传送门)一次性烘焙,这里只 blit
-    const garden = getGardenCanvas();
+    const m = mapData(this.currentMap);
+    const H = m.half;
+    // 程序化底图(地形/障碍/传送门)一次性烘焙,这里只 blit
+    const garden = getGardenCanvas(this.currentMap);
     if (garden) {
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(garden, -H, -H, H * 2, H * 2);
     } else {
-      ctx.fillStyle = '#46a35c';
+      ctx.fillStyle = m.ground;
       ctx.fillRect(-H, -H, H * 2, H * 2);
     }
 
     // 湖泊水波动画(叠加在底图湖面上)
-    this.drawLake(ctx, time);
+    if (m.lake) this.drawLake(ctx, time);
     // 分层刷怪区标签
     this.drawZoneLabels(ctx);
     void cam;
@@ -115,7 +120,7 @@ export class Renderer {
 
   /** 湖面动态水波 */
   private drawLake(ctx: CanvasRenderingContext2D, time: number): void {
-    const { x, y, rx, ry } = LAKE;
+    const { x, y, rx, ry } = mapData(this.currentMap).lake ?? LAKE;
     ctx.save();
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, 0, 0, TAU);

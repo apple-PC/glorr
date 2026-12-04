@@ -1,5 +1,5 @@
 // glorr 小地图:默认黑白轮廓(湖泊/圆石/边界/传送门),M 键切换刷怪分区
-import { GARDEN_HALF, MAZE, MAZE_N, PORTALS, ZONES } from '@/sim/geometry';
+import { GARDEN_HALF, MAZE, MAZE_N, mapData } from '@/sim/geometry';
 import { TAU } from '@/sim/math';
 import type { GameConn } from '@/sim/conn';
 
@@ -9,12 +9,14 @@ export function drawMinimap(
   _mapRadius: number,
   _safeRadius: number,
   showZones = false,
+  mapId = 'garden',
 ): void {
   const c = canvas.getContext('2d');
   if (!c) return;
   const size = canvas.width;
   const inset = 4;
-  const scale = (size - inset * 2) / (GARDEN_HALF * 2);
+  const map = mapData(mapId);
+  const scale = (size - inset * 2) / (map.half * 2);
   const cx = size / 2;
   const cy = size / 2;
 
@@ -26,7 +28,7 @@ export function drawMinimap(
   if (showZones) {
     const colors = ['#5fd36e', '#e8c33a', '#e8703a', '#b06cd8'];
     let zi = 0;
-    for (const z of ZONES) {
+    for (const z of map.zones) {
       const color = colors[zi++ % colors.length];
       c.globalAlpha = 0.16;
       c.fillStyle = color;
@@ -67,20 +69,35 @@ export function drawMinimap(
   c.lineWidth = 1.5;
   c.strokeRect(inset, inset, size - inset * 2, size - inset * 2);
 
-  // 原版花园迷宫轮廓:黑底白色通道(64x64 网格)
-  const cell = (size - inset * 2) / MAZE_N;
-  c.fillStyle = '#e6f4e9';
-  for (let gy = 0; gy < MAZE_N; gy++) {
-    for (let gx = 0; gx < MAZE_N; gx++) {
-      if (MAZE[gy * MAZE_N + gx] === 0) {
-        c.fillRect(inset + gx * cell, inset + gy * cell, cell + 0.7, cell + 0.7);
+  // 原版花园迷宫轮廓:黑底白色通道(64x64 网格);其他地图用障碍点轮廓
+  if (mapId === 'garden') {
+    const cell = (size - inset * 2) / MAZE_N;
+    c.fillStyle = '#e6f4e9';
+    for (let gy = 0; gy < MAZE_N; gy++) {
+      for (let gx = 0; gx < MAZE_N; gx++) {
+        if (MAZE[gy * MAZE_N + gx] === 0) {
+          c.fillRect(inset + gx * cell, inset + gy * cell, cell + 0.7, cell + 0.7);
+        }
       }
+    }
+  } else {
+    c.fillStyle = 'rgba(255,255,255,0.55)';
+    for (const b of map.boulders) {
+      c.beginPath();
+      c.arc(cx + b.x * scale, cy + b.y * scale, Math.max(0.7, b.r * scale), 0, TAU);
+      c.fill();
+    }
+    if (map.lake) {
+      c.strokeStyle = 'rgba(255,255,255,0.8)';
+      c.beginPath();
+      c.ellipse(cx, cy, map.lake.rx * scale, map.lake.ry * scale, 0, 0, TAU);
+      c.stroke();
     }
   }
 
   // 传送门:小绿点
   c.fillStyle = '#5ce05c';
-  for (const p of PORTALS) {
+  for (const p of map.portals) {
     c.beginPath();
     c.arc(cx + p.x * scale, cy + p.y * scale, 2.6, 0, TAU);
     c.fill();

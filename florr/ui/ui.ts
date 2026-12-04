@@ -834,13 +834,14 @@ export class Ui {
     }
   }
 
-  drawMinimapFrame(): void {
+  drawMinimapFrame(mapId = 'garden'): void {
     drawMinimap(
       document.getElementById('minimap') as HTMLCanvasElement,
       this.net,
       WORLD.radius,
       WORLD.safeRadius,
       this.minimapZones,
+      mapId,
     );
   }
 

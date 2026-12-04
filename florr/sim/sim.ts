@@ -1,7 +1,7 @@
 // glorr 单机本地模拟:在浏览器内跑完整权威模拟(怪物 AI / 花瓣轨道 / 碰撞 / 掉落 / 合成 / 升级 / 背包)
 // 实现与 Net 相同的 GameConn 公共接口,渲染层与 UI 无需感知是单机还是联机。
 import * as C from '@/data/rules';
-import { biomeAt, blocked, randomSpawnPoint, PLAYER_SPAWN, ZONES } from '@/sim/geometry';
+import { biomeAt, blocked, randomSpawnPoint, PLAYER_SPAWN, ZONES, mapData } from '@/sim/geometry';
 import { getMob, SPECIES_INDEX } from '@/data/mobs';
 import {
   getPetal,
@@ -155,6 +155,11 @@ export class LocalSim implements GameConn {
   onAuthOk: ((info: { token: string; name: string; level: number; kills: number; admin: boolean }) => void) | null = null;
   onAuthErr: ((reason: string) => void) | null = null;
   onFloat: ((x: number, y: number, text: string, color: string) => void) | null = null;
+  onMapChange: ((id: string, name: string) => void) | null = null;
+
+  /** 当前地图 id(花园/沙漠/海洋/下水道/工厂) */
+  mapId = 'garden';
+  private mapCooldown = 0;
 
   private name = '你';
   private x = 0;
@@ -336,6 +341,16 @@ export class LocalSim implements GameConn {
     }
     this.stance += (this.stanceTarget - this.stance) * Math.min(1, 9 * dt);
     if (!this.dead) this.updatePlayer(dt);
+    this.mapCooldown = Math.max(0, this.mapCooldown - dt);
+    if (!this.dead && this.mapCooldown <= 0) {
+      for (const p of mapData(this.mapId).portals) {
+        if (!p.to) continue;
+        if (Math.hypot(this.x - p.x, this.y - p.y) < 52) {
+          this.switchMap(p.to);
+          break;
+        }
+      }
+    }
     this.updateMobs(dt);
     this.separateBodies();
     this.updatePetals(dt);
@@ -376,7 +391,7 @@ export class LocalSim implements GameConn {
     const oy = this.y;
     this.x += this.vx * dt;
     this.y += this.vy * dt;
-    if (blocked(this.x, this.y, C.PLAYER.radius)) {
+    if (blocked(this.x, this.y, C.PLAYER.radius, this.mapId)) {
       this.x = ox;
       this.y = oy;
       this.vx *= 0.2;
@@ -435,8 +450,9 @@ export class LocalSim implements GameConn {
   }
 
   private doRespawn(): void {
-    this.x = PLAYER_SPAWN[0];
-    this.y = PLAYER_SPAWN[1];
+    const spawn = mapData(this.mapId).spawn;
+    this.x = spawn[0];
+    this.y = spawn[1];
     this.vx = 0;
     this.vy = 0;
     this.ang = -Math.PI / 2;
@@ -513,7 +529,7 @@ export class LocalSim implements GameConn {
         m.x += Math.cos(m.dashAng) * def.speed * 3.4 * dt;
         m.y += Math.sin(m.dashAng) * def.speed * 3.4 * dt;
         m.ang = m.dashAng;
-        if (blocked(m.x, m.y, Math.min(80, m.radius))) {
+        if (blocked(m.x, m.y, Math.min(80, m.radius), this.mapId)) {
           m.x = ox;
           m.y = oy;
           m.dashT = 0;
@@ -568,7 +584,7 @@ export class LocalSim implements GameConn {
           m.x += Math.cos(m.wanderAng) * def.speed * moveMul * dt;
           m.y += Math.sin(m.wanderAng) * def.speed * moveMul * dt;
         }
-        if (blocked(m.x, m.y, Math.min(80, m.radius))) {
+        if (blocked(m.x, m.y, Math.min(80, m.radius), this.mapId)) {
           m.x = ox;
           m.y = oy;
           m.wanderT = 0;
@@ -657,8 +673,8 @@ export class LocalSim implements GameConn {
         const ay = a.y - uy * overlap * (mb / tot);
         const bx = b.x + ux * overlap * (ma / tot);
         const by = b.y + uy * overlap * (ma / tot);
-        if (!blocked(ax, ay, Math.min(26, a.radius))) { a.x = ax; a.y = ay; }
-        if (!blocked(bx, by, Math.min(26, b.radius))) { b.x = bx; b.y = by; }
+        if (!blocked(ax, ay, Math.min(26, a.radius), this.mapId)) { a.x = ax; a.y = ay; }
+        if (!blocked(bx, by, Math.min(26, b.radius), this.mapId)) { b.x = bx; b.y = by; }
       }
     }
     if (this.dead) return;
@@ -674,7 +690,7 @@ export class LocalSim implements GameConn {
       const uy = dy / d;
       const px = this.x + ux * overlap * 0.8;
       const py = this.y + uy * overlap * 0.8;
-      if (!blocked(px, py, C.PLAYER.radius)) {
+      if (!blocked(px, py, C.PLAYER.radius, this.mapId)) {
         this.x = px;
         this.y = py;
         this.vx *= 0.55;
@@ -685,6 +701,27 @@ export class LocalSim implements GameConn {
         m.y -= uy * overlap * 0.5;
       }
     }
+  }
+
+  /** 踩传送门切换地图:实体按新地图重建,玩家在新出生点出现 */
+  switchMap(id: string): void {
+    const m = mapData(id);
+    if (m.id === this.mapId) return;
+    this.mapId = m.id;
+    this.mobs.clear();
+    this.drops.clear();
+    this.projs.clear();
+    this.webs.clear();
+    this.x = m.spawn[0];
+    this.y = m.spawn[1];
+    this.vx = 0;
+    this.vy = 0;
+    this.invulnUntil = this.time + C.PLAYER.spawnInvuln;
+    this.mapCooldown = 2;
+    this.maintainMobs();
+    this.syncEnts();
+    this.emitYou();
+    this.onMapChange?.(m.id, m.name);
   }
 
   private maintainMobs(): void {
@@ -705,7 +742,7 @@ export class LocalSim implements GameConn {
           need = z;
         }
       }
-      const spot = randomSpawnPoint(need.id);
+      const spot = randomSpawnPoint(need.id, this.mapId);
       if (!spot) continue;
       // 不在玩家眼前凭空冒怪(原版刷怪发生在镜头外)
       if (dist(spot.x, spot.y, this.x, this.y) < 720) continue;
@@ -985,7 +1022,7 @@ export class LocalSim implements GameConn {
         this.projs.delete(p.id);
         continue;
       }
-      if (blocked(p.x, p.y, 4)) {
+      if (blocked(p.x, p.y, 4, this.mapId)) {
         this.projs.delete(p.id);
         continue;
       }

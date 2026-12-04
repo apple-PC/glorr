@@ -1,11 +1,11 @@
 // glorr 花园静态底图:一次性把草地/湖泊/圆石/装饰/传送门烘焙到离屏画布
 // 运行时每帧只 blit 该画布(按可视区域自动裁剪) + 叠加水波动画
-import { BIOMES, BOULDERS, GARDEN_HALF, LAKE, MAZE, MAZE_CELL, MAZE_N, PORTALS } from '@/sim/geometry';
+import { BIOMES, BOULDERS, GARDEN_HALF, LAKE, MAZE, MAZE_CELL, MAZE_N, PORTALS, mapData } from '@/sim/geometry';
 import { TAU } from '@/sim/math';
 
 const S = 0.6; // 世界->画布缩放(6400 世界单位 -> 3840 画布像素)
 
-let gardenCanvas: HTMLCanvasElement | null = null;
+const gardenCanvases = new Map<string, HTMLCanvasElement | null>();
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -103,7 +103,12 @@ function drawLumpyRock(ctx: CanvasRenderingContext2D, x: number, y: number, r: n
   ctx.fill();
 }
 
-function build(): HTMLCanvasElement {
+function build(mapId = 'garden'): HTMLCanvasElement {
+  const map = mapData(mapId);
+  const GARDEN_HALF = map.half;
+  const LAKE = map.lake ?? { x: 0, y: 0, rx: 0, ry: 0 };
+  const BOULDERS = map.boulders;
+  const PORTALS = map.portals;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(GARDEN_HALF * 2 * S);
   canvas.height = Math.round(GARDEN_HALF * 2 * S);
@@ -118,12 +123,14 @@ function build(): HTMLCanvasElement {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   // 原版花园迷宫墙:深绿区域(小地图中对应黑色),通道保留亮绿
-  const mcell = MAZE_CELL * S;
-  ctx.fillStyle = '#2d7a45';
-  for (let gy = 0; gy < MAZE_N; gy++) {
-    for (let gx = 0; gx < MAZE_N; gx++) {
-      if (MAZE[gy * MAZE_N + gx] === 1) {
-        ctx.fillRect(gx * mcell, gy * mcell, mcell + 1, mcell + 1);
+  if (mapId === 'garden') {
+    const mcell = MAZE_CELL * S;
+    ctx.fillStyle = '#2d7a45';
+    for (let gy = 0; gy < MAZE_N; gy++) {
+      for (let gx = 0; gx < MAZE_N; gx++) {
+        if (MAZE[gy * MAZE_N + gx] === 1) {
+          ctx.fillRect(gx * mcell, gy * mcell, mcell + 1, mcell + 1);
+        }
       }
     }
   }
@@ -163,7 +170,7 @@ function build(): HTMLCanvasElement {
 
   // 四角生态区:沙漠 / 海洋 / 下水道 / 工厂(各自独立纹理,不是纯色块)
   const brng = mulberry32(0x51a7e);
-  for (const b of BIOMES) {
+  for (const b of (mapId === 'garden' ? BIOMES : [])) {
     const bx = toX(b.x0);
     const by = toY(b.y0);
     const bw = toR(b.x1 - b.x0);
@@ -494,12 +501,12 @@ function build(): HTMLCanvasElement {
   return canvas;
 }
 
-export function getGardenCanvas(): HTMLCanvasElement | null {
-  if (gardenCanvas) return gardenCanvas;
+export function getGardenCanvas(mapId = 'garden'): HTMLCanvasElement | null {
+  if (gardenCanvases.has(mapId)) return gardenCanvases.get(mapId) ?? null;
   try {
-    gardenCanvas = build();
+    gardenCanvases.set(mapId, build(mapId));
   } catch {
-    gardenCanvas = null;
+    gardenCanvases.set(mapId, null);
   }
-  return gardenCanvas;
+  return gardenCanvases.get(mapId) ?? null;
 }

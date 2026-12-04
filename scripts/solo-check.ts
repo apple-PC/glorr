@@ -321,6 +321,16 @@ async function main(): Promise<void> {
       (world?.biomes ?? []).map((b) => b.name).join('/'),
     ) && allOk;
     allOk = check('出生点仍在花园(非生态区)', world?.spawnBiome === 'garden', String(world?.spawnBiome)) && allOk;
+
+    // 多地图:花园/沙漠/海洋/下水道/工厂独立存在,可切换且刷怪与 HUD 同步
+    const mapList = (await cdp.eval(`window.__map.maps`)) as { id: string; name: string; half: number; portals: number; zones: number }[];
+    allOk = check('多地图系统(5 张独立地图)', Array.isArray(mapList) && mapList.length >= 5 && ['garden', 'desert', 'ocean', 'sewers', 'factory'].every((id) => mapList.some((m) => m.id === id)), JSON.stringify(mapList?.map((m) => m.id))) && allOk;
+    await cdp.eval(`window.__map.switchMap('desert')`);
+    await new Promise((r) => setTimeout(r, 700));
+    const desertInfo = (await cdp.eval(`({ id: window.__map.mapId, x: Math.round(window.__glorr.x), y: Math.round(window.__glorr.y), zone: document.getElementById('zonetext').textContent })`)) as { id: string; x: number; y: number; zone: string };
+    allOk = check('切换到沙漠地图(独立刷怪/HUD)', desertInfo.id === 'desert' && Math.abs(desertInfo.y - 900) < 220 && desertInfo.zone === '沙漠', JSON.stringify(desertInfo)) && allOk;
+    await cdp.eval(`window.__map.switchMap('garden')`);
+    await new Promise((r) => setTimeout(r, 400));
     allOk = check('怪物行为特性表已接入(>=15)', typeof world?.traitCoverage === 'number' && world.traitCoverage >= 15, `${world?.traitCoverage} 种`) && allOk;
 
     // 手感:随机 100~250ms 输入延迟(花与箭头共用同一队列)

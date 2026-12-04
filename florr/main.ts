@@ -5,7 +5,7 @@ import { MOBS } from '@/data/mobs';
 import { MOB_TRAITS } from '@/data/catalog';
 import { getPetal, orbitRadius, rotationSpeed } from '@/data/petals';
 import { TAU } from '@/sim/math';
-import { BIOMES, BOULDERS, LAKE, PLAYER_SPAWN, ZONES, biomeAt, blocked } from '@/sim/geometry';
+import { BIOMES, BOULDERS, LAKE, MAPS, PLAYER_SPAWN, ZONES, biomeAt, blocked, mapData } from '@/sim/geometry';
 import { getGardenCanvas } from '@/view/garden';
 import { Camera } from '@/view/camera';
 import { Input } from '@/input';
@@ -52,6 +52,8 @@ const ui = new Ui(sim, {
   onSelectServer: () => {},
   onTalents: (t) => sim.applyTalents(t),
 });
+
+sim.onMapChange = (_id, name) => ui.toast(`进入 ${name}`);
 
 // ---------------------------------------------------------------------------
 // 会话状态(仅表现层)
@@ -291,7 +293,7 @@ function frame(): void {
 
   particles.update(dt);
   renderer.draw(ctx, dpr, camera, sim, {
-    x: self.x, y: self.y, ang: self.ang, pointerAng: self.pointerAng, pointerLen: self.pointerLen,
+    x: self.x, y: self.y, ang: self.ang, pointerAng: self.pointerAng, pointerLen: self.pointerLen, mapId: sim.mapId,
     hpPct: self.hpPct, invuln: self.invuln, slotAngles: self.slotAngles,
   }, now / 1000, particles);
   ui.tickSlots();
@@ -299,10 +301,10 @@ function frame(): void {
   minimapAcc += dt;
   if (minimapAcc >= 0.25) {
     minimapAcc = 0;
-    ui.drawMinimapFrame();
+    ui.drawMinimapFrame(sim.mapId);
     // 右下延迟面板显示等效 RTT(含轻微抖动),与注入的输入延迟一致
     ui.setLatency(sim.lastLatencyMs);
-    ui.setZoneText(biomeAt(self.x, self.y)?.name ?? '花园');
+    ui.setZoneText(biomeAt(self.x, self.y)?.name ?? mapData(sim.mapId).name);
   }
   listAcc += dt;
   if (listAcc >= 0.5) { listAcc = 0; ui.updatePlayerList(); }
@@ -362,6 +364,9 @@ g.__map = {
   inputLatencyRange: [INPUT_LATENCY_MIN, INPUT_LATENCY_MAX],
   observedLatency: sim.lastLatencyMs,
   get minimapZones() { return ui.isMinimapZones(); },
+  get mapId() { return sim.mapId; },
+  maps: MAPS.map((m) => ({ id: m.id, name: m.name, half: m.half, portals: m.portals.length, zones: m.zones.length })),
+  switchMap: (id: string) => sim.switchMap(id),
   get pointerAng() { return self.pointerAng; },
   get pointerLen() { return self.pointerLen; },
   get pointerTip() {
