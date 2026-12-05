@@ -227,6 +227,7 @@ async function authAccount(name: string, password: string, register: boolean): P
       sim.applyCloudStats(remote);
       if (remote.save) sim.applyCloudSave(remote.save);
       sim.setName(remote.name);
+      if (sim.self) lastCloudInvSig = cloudInvSig(sim.self);
       ui.accountMsg(t('account.restored'));
     } else {
       ui.accountMsg(t(register ? 'account.registerOk' : 'account.loginOk'));
@@ -245,7 +246,7 @@ async function authAccount(name: string, password: string, register: boolean): P
 }
 
 /** 上传当前经验/时长/击杀到排行榜 */
-async function uploadStats(): Promise<void> {
+async function uploadStats(quiet = false): Promise<void> {
   const s = sim.self;
   // 云端档案未确认前绝不上传,防止用本机空档覆盖账号旧档
   if (!cloudReady || !s) return;
@@ -254,9 +255,9 @@ async function uploadStats(): Promise<void> {
       level: s.level, totalXp: s.totalXp, playSeconds: s.playSeconds, kills: s.kills,
     }, sim.exportSave());
     ui.refreshCloudStatus();
-    ui.toast(t('settings.syncOk'));
+    if (!quiet) ui.toast(t('settings.syncOk'));
   } catch (e) {
-    ui.toast(t('settings.syncFail', { msg: e instanceof Error ? e.message : String(e) }));
+    if (!quiet) ui.toast(t('settings.syncFail', { msg: e instanceof Error ? e.message : String(e) }));
   }
 }
 
@@ -269,6 +270,7 @@ async function restoreCloudProfile(): Promise<void> {
       sim.applyCloudStats(remote);
       if (remote.save) sim.applyCloudSave(remote.save);
       sim.setName(remote.name);
+      if (sim.self) lastCloudInvSig = cloudInvSig(sim.self);
     }
     cloudReady = true;
   } catch (e) {
@@ -295,6 +297,18 @@ let lastSaveAt = 0;
 let cloudSyncAcc = 0;
 // 只有成功读取云端档案后才允许上传,避免本机新档覆盖账号旧档
 let cloudReady = false;
+let lastCloudInvSig = '';
+let invSyncTimer = 0;
+
+/** 背包/主副装备栏签名:变化后延迟上传到云端 */
+function cloudInvSig(s: {
+  inv: { id: string; rarity: number }[];
+  slotList: ({ id: string; rarity: number } | null)[];
+  subSlotList: ({ id: string; rarity: number } | null)[];
+}): string {
+  const p = (x: { id: string; rarity: number } | null) => (x ? `${x.id}:${x.rarity}` : '-');
+  return `${s.inv.map(p).join(',')}|${s.slotList.map(p).join(',')}|${s.subSlotList.map(p).join(',')}`;
+}
 
 // ---------------------------------------------------------------------------
 // sim 事件 → 表现
@@ -302,6 +316,16 @@ let cloudReady = false;
 sim.onYou = (s) => {
   const prev = sim.self;
   ui.setSelf(s);
+  if (cloudReady) {
+    const sig = cloudInvSig(s);
+    if (!lastCloudInvSig) {
+      lastCloudInvSig = sig;
+    } else if (sig !== lastCloudInvSig) {
+      lastCloudInvSig = sig;
+      window.clearTimeout(invSyncTimer);
+      invSyncTimer = window.setTimeout(() => void uploadStats(true), 900);
+    }
+  }
   if (performance.now() - lastSaveAt > 1500) {
     lastSaveAt = performance.now();
     const seen = new Map<string, { id: string; rarity: number }>();
