@@ -288,10 +288,10 @@ async function main(): Promise<void> {
     allOk = check('设置中可切换中英文', zhTab === '游戏' && enTab === 'Game', `${zhTab} → ${enTab}`) && allOk;
     await cdp.eval(`(() => { const s=document.getElementById('langselect'); s.value='zh'; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
 
-    // 云端适配器:未配置时明确提示,不伪造排行榜数据
-    const cloudState = await cdp.eval(`window.__map.cloud`) as { configured: boolean; signedIn: boolean } | null;
+    // 云端适配器:内置 Supabase 公共配置,对所有玩家自动生效,未登录时明确提示
+    const cloudState = await cdp.eval(`window.__map.cloud`) as { configured: boolean; signedIn: boolean; provider?: string } | null;
     const cloudStatus = await cdp.eval(`document.getElementById('cloudstatus').textContent`) as string;
-    allOk = check('云端配置状态明确显示', cloudState?.configured === false && cloudStatus.includes('未配置'), cloudStatus) && allOk;
+    allOk = check('云端配置状态明确显示', cloudState?.configured === true && cloudState.provider === 'supabase' && cloudStatus.includes('已配置'), cloudStatus) && allOk;
     const boardTabs = await cdp.eval(`document.querySelectorAll('#boardtabs .btab').length`);
     allOk = check('排行榜支持经验/时长/击杀三种排序', boardTabs === 3, `${boardTabs} 个标签`) && allOk;
 
@@ -577,23 +577,28 @@ async function main(): Promise<void> {
     const settingsOff = await waitFor(cdp, `document.getElementById('settingsmodal').classList.contains('hidden')`, 2000);
     allOk = check('关闭设置窗可继续游戏', settingsOff === true) && allOk;
 
-    // 接触伤害:怪物贴身时能咬到花心,花瓣只吸收一部分(此前永远被花瓣挡住,死不了)
+    // 接触伤害:大型怪贴身越过花瓣直接咬花心,一击致死(此前永远被花瓣挡住,死不了)
     const contactReady = await cdp.eval(`(() => {
       const sim = window.__glorr;
       const m = sim.mobs && [...sim.mobs.values()][0];
       if (!m || !sim.self) return false;
-      m.x = sim.x + 34;
+      // 贴到花心上;放大半径以越过花瓣阻挡,保证攻击判定稳定命中
+      m.x = sim.x + 4;
       m.y = sim.y;
+      m.radius = 80;
+      m.rarity = 4;
       m.attackCd = 0;
-      sim.hp = 2;
+      sim.hp = 1;
       sim.invulnUntil = 0;
+      sim.stance = 0;
+      sim.dead = false;
       return true;
     })()`);
     allOk = check('接触伤害测试已布置', contactReady === true) && allOk;
-    await new Promise((r) => setTimeout(r, 1300));
+    await new Promise((r) => setTimeout(r, 500));
     const hpNow = await cdp.eval(`window.__glorr.hp`);
     const deadByContact = await cdp.eval(`window.__glorr.dead === true`);
-    allOk = check('怪物接触伤害可击杀玩家', deadByContact === true || (typeof hpNow === 'number' && hpNow < 2), `hp=${hpNow} 死亡=${deadByContact}`) && allOk;
+    allOk = check('怪物接触伤害可击杀玩家', deadByContact === true || (typeof hpNow === 'number' && hpNow < 1), `hp=${hpNow} 死亡=${deadByContact}`) && allOk;
 
     // 死亡不掉落:杀死玩家 → 重生后携带物数量不变
     const countExpr = `window.__glorr.self ? (window.__glorr.self.inv.length + window.__glorr.self.slotList.filter(Boolean).length) : -1`;

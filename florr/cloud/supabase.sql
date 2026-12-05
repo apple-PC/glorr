@@ -13,6 +13,9 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
+-- Data API 需要显式授予表权限;仅建 RLS 策略不够(否则 anon 读取会报 42501)。
+grant select, insert, update on public.profiles to anon, authenticated;
+
 drop policy if exists "profiles are readable" on public.profiles;
 create policy "profiles are readable"
   on public.profiles for select

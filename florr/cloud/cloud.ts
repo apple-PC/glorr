@@ -36,6 +36,15 @@ export interface LeaderRow extends ProfileStats {
 const CONFIG_KEY = 'glorr.cloud.config';
 const SESSION_KEY = 'glorr.cloud.session';
 
+// 内置公共配置:这是可公开的 publishable key(受 RLS 保护),写进前端让所有玩家自动连上云端。
+// 用户可在设置 → 数据 中覆盖为自己搭建的 Supabase / Firebase 项目。
+const DEFAULT: CloudConfig = {
+  provider: 'supabase',
+  supabaseUrl: 'https://pbqagxmxkqgzcgqmreak.supabase.co',
+  supabaseKey: 'sb_publishable_0FbghoO0UA2oNTpQnVRncw_F8QbMDqc',
+  firebaseApiKey: '', firebaseProjectId: '', firebaseAppId: '',
+};
+
 const EMPTY: CloudConfig = {
   provider: 'none', supabaseUrl: '', supabaseKey: '',
   firebaseApiKey: '', firebaseProjectId: '', firebaseAppId: '',
@@ -44,10 +53,10 @@ const EMPTY: CloudConfig = {
 export function loadConfig(): CloudConfig {
   try {
     const raw = localStorage.getItem(CONFIG_KEY);
-    if (!raw) return { ...EMPTY };
-    return { ...EMPTY, ...(JSON.parse(raw) as Partial<CloudConfig>) };
+    if (!raw) return { ...DEFAULT };
+    return { ...DEFAULT, ...(JSON.parse(raw) as Partial<CloudConfig>) };
   } catch {
-    return { ...EMPTY };
+    return { ...DEFAULT };
   }
 }
 
@@ -78,11 +87,12 @@ export function clearSession(): void {
   localStorage.removeItem(SESSION_KEY);
 }
 
-/** 名称 → 稳定邮箱:Supabase/Firebase Auth 都需要邮箱,名字仍作为显示名保存 */
+/** 名称 → 稳定邮箱:Supabase/Firebase Auth 都需要真实域名邮箱,名字仍作为显示名保存。
+ *  用哈希前缀避免与真人 Gmail 账号冲突,邮箱本身不发送邮件。 */
 function authEmail(name: string): string {
   let hex = '';
   for (let i = 0; i < name.length; i++) hex += name.charCodeAt(i).toString(16).padStart(4, '0');
-  return `glorr_${hex.slice(0, 32) || '0'}@glorr.local`;
+  return `glorr_${hex.slice(0, 32) || '0'}@gmail.com`;
 }
 
 function errText(r: Response, body: string, fallback: string): string {

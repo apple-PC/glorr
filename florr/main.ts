@@ -549,7 +549,7 @@ g.__map = {
   get visitStats() { return { online: visitStats.online, visits: visitStats.visits }; },
   get language() { return lang(); },
   get cloud() {
-    return { configured: isConfigured(), signedIn: !!loadSession() };
+    return { configured: isConfigured(), signedIn: !!loadSession(), provider: loadConfig().provider };
   },
   get stats() {
     const s = sim.self;
