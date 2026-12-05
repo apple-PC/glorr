@@ -1,481 +1,242 @@
-// glorr 管理后台逻辑
-import { SERVER_ORIGIN } from '@/sim/servers';
+// glorr 管理后台:适配当前纯前端架构(Supabase 云端 + GitHub 仓库存档 + 本机存档)
+// 只读模式使用内置 publishable key;管理模式需管理员输入 service_role key,仅存本机。
 import { START_KIT } from '@/data/rules';
-interface RoomStat {
-  name: string;
-  players: number;
-  mobs: number;
-  drops: number;
-  uptime: number;
-  closed: boolean;
-}
-
-interface AccountRow {
-  name: string;
-  admin: boolean;
-  banned: boolean;
-  banReason: string;
-  createdAt: number;
-  lastSeen: number;
-  level: number;
-  xp: number;
-  kills: number;
-  playtime: number;
-  inv: { id: string; rarity: number }[];
-  slots: ({ id: string; rarity: number } | null)[];
-}
-
-interface Overview {
-  uptime: number;
-  maintenance: boolean;
-  rooms: RoomStat[];
-  online: number;
-  accounts: { total: number; banned: number; admins: number };
-  logs: { time: number; text: string }[];
-}
-
-let adminToken = localStorage.getItem('glorr.admin.token') || '';
-let pollTimer = 0;
-
-// 公网托管页面带 sharecode 查询参数,API 请求必须原样带上,否则会被网关拦截
-const SHARE = location.search.startsWith('?') ? location.search.slice(1) : '';
+import { loadConfig } from '@/cloud/cloud';
 
 const $ = (id: string) => document.getElementById(id)!;
+const CLOUD = loadConfig();
+const SERVICE_KEY = 'glorr.admin.serviceKey';
 
-function apiPath(path: string): string {
-  if (!SHARE) return path;
-  return path + (path.includes('?') ? '&' : '?') + SHARE;
+let manageKey = localStorage.getItem(SERVICE_KEY) || '';
+let manageMode = !!manageKey;
+const logs: { time: number; text: string }[] = [];
+
+interface ProfileRow {
+  id: string;
+  display_name: string;
+  level: number;
+  total_xp: number;
+  play_seconds: number;
+  kills: number;
+  updated_at: string;
 }
 
-function api(path: string, options: RequestInit = {}): Promise<Response> {
-  // 管理页托管在 GitHub Pages,API 在 Fly,必须走绝对地址 + CORS
-  return fetch(SERVER_ORIGIN + apiPath(path), {
-    ...options,
-    headers: {
-      'content-type': 'application/json',
-      authorization: `Bearer ${adminToken}`,
-      ...(options.headers ?? {}),
-    },
-  });
-}
-
-function fmtTime(ts: number): string {
-  if (!ts) return '—';
-  const d = new Date(ts);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function apiKey(): string {
+  return manageMode ? manageKey : CLOUD.supabaseKey;
 }
 
 function fmtUptime(sec: number): string {
+  if (!sec) return '0m';
   if (sec < 60) return `${sec}s`;
   if (sec < 3600) return `${Math.floor(sec / 60)}m`;
   if (sec < 86400) return `${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m`;
   return `${Math.floor(sec / 86400)}d ${Math.floor((sec % 86400) / 3600)}h`;
 }
 
-// ---------- 登录 ----------
-
-async function login(): Promise<void> {
-  const name = ($('admin-name') as HTMLInputElement).value.trim();
-  const password = ($('admin-pass') as HTMLInputElement).value;
-  const msg = $('admin-msg');
-  msg.textContent = '';
-  try {
-    const res = await api('/api/admin/login', {
-      method: 'POST',
-      body: JSON.stringify({ name, password }),
-    });
-    const data = (await res.json()) as { ok: boolean; token?: string; error?: string };
-    if (!res.ok || !data.ok) {
-      msg.textContent = data.error ?? '登录失败';
-      return;
-    }
-    adminToken = data.token!;
-    localStorage.setItem('glorr.admin.token', adminToken);
-    enterDash();
-  } catch {
-    msg.textContent = '无法连接服务器';
-  }
+function fmtTime(v: string | number | undefined): string {
+  if (!v) return '—';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '—';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-function enterDash(): void {
-  $('loginview').classList.add('hidden');
-  $('dashview').classList.remove('hidden');
-  void refresh();
-  window.clearInterval(pollTimer);
-  pollTimer = window.setInterval(() => void refresh(), 3000);
-}
-
-$('admin-login').addEventListener('click', () => void login());
-for (const id of ['admin-name', 'admin-pass']) {
-  $(id).addEventListener('keydown', (e) => {
-    e.stopPropagation();
-    if ((e as KeyboardEvent).key === 'Enter') void login();
-  });
-}
-
-// ---------- 注册(HTTP,首个账号自动成为管理员) ----------
-
-function showRegister(show: boolean): void {
-  document.querySelector('.loginbox:not(#registerbox)')!.classList.toggle('hidden', show);
-  $('registerbox').classList.toggle('hidden', !show);
-  $('reg-msg').textContent = '';
-}
-
-$('show-register').addEventListener('click', (e) => {
-  e.preventDefault();
-  showRegister(true);
-});
-$('show-login').addEventListener('click', (e) => {
-  e.preventDefault();
-  showRegister(false);
-});
-
-async function register(): Promise<void> {
-  const name = ($('reg-name') as HTMLInputElement).value.trim();
-  const password = ($('reg-pass') as HTMLInputElement).value;
-  const msg = $('reg-msg');
-  msg.textContent = '';
-  try {
-    const res = await api('/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ name, password }),
-    });
-    const data = (await res.json()) as { ok: boolean; error?: string; admin?: boolean };
-    if (!res.ok || !data.ok) {
-      msg.textContent = data.error ?? '注册失败';
-      return;
-    }
-    // 回填并自动登录
-    ($('admin-name') as HTMLInputElement).value = name;
-    ($('admin-pass') as HTMLInputElement).value = password;
-    showRegister(false);
-    msg.textContent = '';
-    $('admin-msg').textContent = data.admin ? '注册成功,已自动填充(首个账号即管理员)' : '注册成功,已自动填充';
-    void login();
-  } catch {
-    msg.textContent = '无法连接服务器';
-  }
-}
-
-$('reg-go').addEventListener('click', () => void register());
-for (const id of ['reg-name', 'reg-pass']) {
-  $(id).addEventListener('keydown', (e) => {
-    e.stopPropagation();
-    if ((e as KeyboardEvent).key === 'Enter') void register();
-  });
-}
-$('dash-logout').addEventListener('click', () => {
-  localStorage.removeItem('glorr.admin.token');
-  adminToken = '';
-  window.clearInterval(pollTimer);
-  $('dashview').classList.add('hidden');
-  $('loginview').classList.remove('hidden');
-});
-
-// ---------- 数据刷新 ----------
-
-async function refresh(): Promise<void> {
-  try {
-    const res = await api('/api/admin/overview');
-    if (res.status === 401) {
-      localStorage.removeItem('glorr.admin.token');
-      adminToken = '';
-      window.clearInterval(pollTimer);
-      $('dashview').classList.add('hidden');
-      $('loginview').classList.remove('hidden');
-      $('admin-msg').textContent = '登录已过期,请重新登录';
-      return;
-    }
-    const data = (await res.json()) as { ok: boolean } & Overview;
-    if (!data.ok) return;
-    renderOverview(data);
-  } catch {
-    /* 网络抖动时静默 */
-  }
-}
-
-function renderOverview(data: Overview): void {
-  $('st-online').textContent = String(data.online);
-  $('st-rooms').textContent = String(data.rooms.length);
-  $('st-accounts').textContent = String(data.accounts.total);
-  $('st-banned').textContent = String(data.accounts.banned);
-  $('st-uptime').textContent = fmtUptime(data.uptime);
-
-  const mt = $('btn-maintenance');
-  mt.textContent = data.maintenance ? '维护中 · 点击关闭' : '已关闭 · 点击开启';
-  mt.className = `toggle ${data.maintenance ? 'on' : 'off'}`;
-
-  // 房间表
-  const tbody = document.querySelector('#roomtable tbody')!;
-  tbody.innerHTML = '';
-  for (const room of data.rooms) {
-    const tr = document.createElement('tr');
-    tr.innerHTML =
-      `<td>${room.name}</td><td>${room.players}</td><td>${room.mobs}</td><td>${room.drops}</td>` +
-      `<td><span class="tag ${room.closed ? 'closed' : 'ok'}">${room.closed ? '已关闭' : '运行中'}</span></td>`;
-    const tdAct = document.createElement('td');
-    const btn = document.createElement('button');
-    btn.className = 'actbtn';
-    btn.textContent = room.closed ? '开启' : '关闭';
-    btn.addEventListener('click', () => void roomAction(room.name, room.closed ? 'open' : 'close'));
-    tdAct.appendChild(btn);
-    tr.appendChild(tdAct);
-    tbody.appendChild(tr);
-  }
-
-  // 日志
-  const logs = $('loglist');
-  logs.innerHTML = '';
-  for (const entry of data.logs) {
+function log(text: string): void {
+  logs.unshift({ time: Date.now(), text });
+  const ul = $('loglist');
+  ul.innerHTML = '';
+  for (const entry of logs.slice(0, 40)) {
     const li = document.createElement('li');
-    const time = document.createElement('time');
-    time.textContent = fmtTime(entry.time);
-    li.append(time, document.createTextNode(entry.text));
-    logs.appendChild(li);
+    const t = document.createElement('time');
+    t.textContent = fmtTime(entry.time);
+    li.append(t, document.createTextNode(entry.text));
+    ul.appendChild(li);
   }
 }
 
-// ---------- 操作 ----------
-
-$('btn-maintenance').addEventListener('click', async () => {
-  const current = $('btn-maintenance').textContent.includes('维护中');
-  await api('/api/admin/maintenance', { method: 'POST', body: JSON.stringify({ on: !current }) });
-  void refresh();
-});
-
-async function roomAction(name: string, action: 'close' | 'open'): Promise<void> {
-  await api('/api/admin/room', { method: 'POST', body: JSON.stringify({ name, action }) });
-  void refresh();
+function updateModeUi(): void {
+  $('dash-who').textContent = manageMode ? '管理模式 · 可编辑云端数据' : '只读模式 · 公开排行榜数据';
+  $('btn-admin-mode').textContent = manageMode ? '退出管理模式' : '切换管理模式';
+  $('dash-logout').classList.toggle('hidden', !manageMode);
+  $('cloud-note').textContent = manageMode
+    ? '管理模式：可修改云端玩家等级/经验/时长/击杀，或删除玩家。操作直接写入 Supabase。'
+    : '当前为只读模式：可查看公开排行榜。点击「切换管理模式」并输入 Supabase service_role key（仅存本机）后，可编辑或删除云端玩家。';
 }
 
-$('btn-announce').addEventListener('click', async () => {
-  const input = $('announce-input') as HTMLInputElement;
-  const text = input.value.trim();
-  if (!text) return;
-  await api('/api/admin/announce', { method: 'POST', body: JSON.stringify({ text }) });
-  input.value = '';
-  void refresh();
-});
-
-// ---------- 账号管理 ----------
-
-async function loadAccounts(): Promise<void> {
-  const q = ($('acc-search') as HTMLInputElement).value.trim();
-  const res = await api(`/api/admin/accounts?q=${encodeURIComponent(q)}`);
-  const data = (await res.json()) as { ok: boolean; accounts: AccountRow[] };
-  if (!data.ok) return;
-  const tbody = document.querySelector('#acctable tbody')!;
-  tbody.innerHTML = '';
-  for (const acc of data.accounts) {
-    const tr = document.createElement('tr');
-    const petalCount = acc.inv.length + acc.slots.filter(Boolean).length;
-    tr.innerHTML =
-      `<td>${acc.name}</td><td>${acc.level}</td><td>${acc.kills}</td><td>${petalCount}</td>` +
-      `<td>${acc.admin ? '<span class="tag admin">管理员</span>' : ''}</td>` +
-      `<td>${acc.banned ? `<span class="tag banned">封禁:${acc.banReason || '违规'}</span>` : '<span class="tag ok">正常</span>'}</td>` +
-      `<td>${fmtTime(acc.createdAt)}</td><td>${fmtTime(acc.lastSeen)}</td>`;
-    const tdAct = document.createElement('td');
-    const addBtn = (label: string, cls: string, fn: () => void) => {
-      const b = document.createElement('button');
-      b.className = `actbtn ${cls}`.trim();
-      b.textContent = label;
-      b.addEventListener('click', fn);
-      tdAct.appendChild(b);
-    };
-    if (acc.banned) addBtn('解封', '', () => void accountAction(acc.name, 'unban'));
-    else addBtn('封禁', 'danger', () => {
-      const reason = window.prompt('封禁原因(可留空)') ?? '';
-      void accountAction(acc.name, 'ban', reason);
-    });
-    addBtn('重置密码', '', () => {
-      const pwd = window.prompt(`设置 ${acc.name} 的新密码(至少 4 位)`);
-      if (pwd) void accountAction(acc.name, 'reset_password', pwd);
-    });
-    addBtn('改等级', '', () => {
-      const lv = window.prompt(`设置 ${acc.name} 的等级(1-200)`, String(acc.level));
-      if (lv) void accountAction(acc.name, 'set_level', lv);
-    });
-    if (acc.admin) addBtn('撤管理权', '', () => void accountAction(acc.name, 'revoke_admin'));
-    else addBtn('授管理权', '', () => void accountAction(acc.name, 'grant_admin'));
-    addBtn('删除', 'danger', () => {
-      if (window.confirm(`确认删除账号 ${acc.name}?此操作不可恢复!`)) {
-        void accountAction(acc.name, 'delete');
-      }
-    });
-    tr.appendChild(tdAct);
-    tbody.appendChild(tr);
-  }
-}
-
-async function accountAction(name: string, action: string, value = ''): Promise<void> {
-  const res = await api('/api/admin/account', {
-    method: 'POST',
-    body: JSON.stringify({ name, action, value }),
+async function supa(method: string, path: string, body?: unknown): Promise<unknown> {
+  const key = apiKey();
+  const headers: Record<string, string> = {
+    apikey: key,
+    Authorization: `Bearer ${key}`,
+    'Content-Type': 'application/json',
+  };
+  const res = await fetch(CLOUD.supabaseUrl + path, {
+    method,
+    headers,
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-  const data = (await res.json()) as { ok: boolean; error?: string };
-  if (!data.ok) window.alert(data.error ?? '操作失败');
-  void loadAccounts();
-  void refresh();
+  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 160)}`);
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
 }
 
-$('acc-refresh').addEventListener('click', () => void loadAccounts());
-$('acc-search').addEventListener('keydown', (e) => {
-  if ((e as KeyboardEvent).key === 'Enter') void loadAccounts();
-});
+// ---------- 云端玩家 ----------
 
-// ---------- 启动:优先连服务器;连不上则进入本机管理模式 ----------
-
-interface LocalUser {
-  name: string;
-  level?: number;
-  xp?: number;
-  kills?: number;
-  inv?: { id: string; rarity: number }[];
-  slotsList?: ({ id: string; rarity: number } | null)[];
-  createdAt?: number;
-}
-
-function localUsers(): Record<string, LocalUser> {
+async function loadCloud(): Promise<void> {
+  const msg = $('cloud-msg');
+  msg.textContent = '加载中…';
+  msg.className = 'msg';
   try {
-    const obj = JSON.parse(localStorage.getItem('glorr.users') || '{}') as Record<string, LocalUser>;
-    return obj && typeof obj === 'object' ? obj : {};
-  } catch {
-    return {};
-  }
-}
-function saveLocalUsers(u: Record<string, LocalUser>): void {
-  localStorage.setItem('glorr.users', JSON.stringify(u));
-}
-function currentLocalSave(): LocalUser | null {
-  try {
-    return JSON.parse(localStorage.getItem('glorr.save') || 'null') as LocalUser | null;
-  } catch {
-    return null;
+    const rows = await supa(
+      'GET',
+      '/rest/v1/profiles?select=id,display_name,level,total_xp,play_seconds,kills,updated_at&order=total_xp.desc&limit=200',
+    ) as ProfileRow[];
+    const data = Array.isArray(rows) ? rows : [];
+    renderCloud(data);
+    msg.textContent = `已加载 ${data.length} 名云端玩家`;
+    msg.className = 'msg ok-text';
+  } catch (err) {
+    msg.textContent = err instanceof Error ? err.message : String(err);
+    msg.className = 'msg';
   }
 }
 
-/** 探测游戏服务器是否可达(单机部署时不可达 → 本地模式) */
-async function probeServer(): Promise<boolean> {
-  try {
-    const ctrl = new AbortController();
-    const timer = window.setTimeout(() => ctrl.abort(), 2500);
-    const res = await fetch(`${SERVER_ORIGIN}/healthz`, { signal: ctrl.signal });
-    window.clearTimeout(timer);
-    return res.ok;
-  } catch {
-    return false;
+function renderCloud(rows: ProfileRow[]): void {
+  const keyword = ($('cloud-search') as HTMLInputElement).value.trim().toLowerCase();
+  const shown = keyword ? rows.filter((r) => r.display_name.toLowerCase().includes(keyword)) : rows;
+
+  $('st-players').textContent = String(rows.length);
+  $('st-xp').textContent = rows.reduce((sum, r) => sum + (Number(r.total_xp) || 0), 0).toLocaleString('zh-CN');
+  $('st-time').textContent = fmtUptime(rows.reduce((sum, r) => sum + (Number(r.play_seconds) || 0), 0));
+  $('st-kills').textContent = rows.reduce((sum, r) => sum + (Number(r.kills) || 0), 0).toLocaleString('zh-CN');
+
+  const tbody = document.querySelector('#cloudtable tbody')!;
+  tbody.innerHTML = '';
+  if (shown.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7">${keyword ? '没有匹配的玩家' : '云端还没有玩家数据'}</td></tr>`;
+    return;
   }
-}
-
-function enterLocal(): void {
-  $('loginview').classList.add('hidden');
-  $('dashview').classList.remove('hidden');
-  document.getElementById('offline-note')?.classList.remove('hidden');
-  document.getElementById('server-panel')?.classList.add('hidden');
-  const who = document.getElementById('dash-who');
-  if (who) who.textContent = '本地模式';
-  renderLocal();
-}
-
-function renderLocal(): void {
-  const users = localUsers();
-  const names = Object.keys(users);
-  const cur = localStorage.getItem('glorr.currentAccount') || '';
-  const save = currentLocalSave();
-
-  $('st-online').textContent = '—';
-  $('st-rooms').textContent = '0';
-  $('st-accounts').textContent = String(names.length);
-  $('st-banned').textContent = '0';
-  $('st-uptime').textContent = '本机';
-
-  const rt = document.querySelector('#roomtable tbody');
-  if (rt) rt.innerHTML = '<tr><td colspan="6">单机模式:无服务器房间</td></tr>';
-
-  const tb = document.querySelector('#acctable tbody');
-  if (!tb) return;
-  tb.innerHTML = '';
-  if (names.length === 0) {
-    tb.innerHTML = '<tr><td colspan="9">本机还没有账号(游玩端 /account 注册后会出现在这里)</td></tr>';
-  }
-  for (const name of names) {
-    const u = users[name];
-    const isCur = name === cur;
-    const char = isCur && save ? save : u;
-    const inv = Array.isArray(char.inv) ? char.inv : [];
-    const slots = Array.isArray(char.slotsList) ? char.slotsList : [];
-    const petalCount = inv.length + slots.filter(Boolean).length;
+  for (const row of shown) {
     const tr = document.createElement('tr');
     tr.innerHTML =
-      `<td>${name}</td><td>${char.level ?? 1}</td><td>${char.kills ?? 0}</td><td>${petalCount}</td>` +
-      `<td>${isCur ? '<span class="tag admin">当前</span>' : ''}</td>` +
-      `<td><span class="tag ok">本机</span></td>` +
-      `<td>${fmtTime(u.createdAt ?? 0)}</td><td>—</td>`;
+      `<td>${escapeHtml(row.display_name)}</td><td>${row.level}</td>` +
+      `<td>${(Number(row.total_xp) || 0).toLocaleString('zh-CN')}</td>` +
+      `<td>${fmtUptime(Number(row.play_seconds) || 0)}</td><td>${row.kills}</td>` +
+      `<td>${fmtTime(row.updated_at)}</td>`;
     const td = document.createElement('td');
-    const add = (label: string, cls: string, fn: () => void) => {
-      const b = document.createElement('button');
-      b.className = `actbtn ${cls}`.trim();
-      b.textContent = label;
-      b.addEventListener('click', fn);
-      td.appendChild(b);
-    };
-    add('设为当前', '', () => {
-      localStorage.setItem('glorr.currentAccount', name);
-      localStorage.setItem(
-        'glorr.save',
-        JSON.stringify({
-          level: u.level ?? 1,
-          xp: u.xp ?? 0,
-          kills: u.kills ?? 0,
-          inv: u.inv ?? START_KIT.map((id) => ({ id, rarity: 0 })),
-          slotsList: u.slotsList ?? [],
-        }),
-      );
-      renderLocal();
-    });
-    add('清空存档', 'danger', () => {
-      if (!window.confirm(`清空 ${name} 的存档?`)) return;
-      u.level = 1;
-      u.xp = 0;
-      u.kills = 0;
-      u.inv = START_KIT.map((id) => ({ id, rarity: 0 }));
-      u.slotsList = [];
-      saveLocalUsers(users);
-      if (isCur) localStorage.removeItem('glorr.save');
-      renderLocal();
-    });
-    add('删除', 'danger', () => {
-      if (!window.confirm(`删除本机账号 ${name}?此操作不可恢复!`)) return;
-      delete users[name];
-      saveLocalUsers(users);
-      if (isCur) localStorage.removeItem('glorr.currentAccount');
-      renderLocal();
-    });
+    if (manageMode) {
+      addBtn(td, '改等级', '', () => void editProfile(row, 'level', '等级(1-200)', row.level));
+      addBtn(td, '改经验', '', () => void editProfile(row, 'total_xp', '累计经验', row.total_xp));
+      addBtn(td, '改时长', '', () => void editProfile(row, 'play_seconds', '游玩时长(秒)', row.play_seconds));
+      addBtn(td, '改击杀', '', () => void editProfile(row, 'kills', '击杀数', row.kills));
+      addBtn(td, '重置', '', () => void resetProfile(row));
+      addBtn(td, '删除玩家', 'danger', () => void deletePlayer(row));
+    } else {
+      td.textContent = '只读';
+    }
     tr.appendChild(td);
-    tb.appendChild(tr);
-  }
-
-  const logs = $('loglist');
-  if (logs) {
-    logs.innerHTML = '';
-    const li = document.createElement('li');
-    li.textContent = '本地模式 · 未连接服务器,仅展示本机 localStorage 数据';
-    logs.appendChild(li);
+    tbody.appendChild(tr);
   }
 }
 
-// ---------- GitHub 仓库数据(存档) ----------
+function addBtn(parent: HTMLElement, label: string, cls: string, fn: () => void): void {
+  const b = document.createElement('button');
+  b.className = `actbtn ${cls}`.trim();
+  b.textContent = label;
+  b.addEventListener('click', fn);
+  parent.appendChild(b);
+}
+
+function escapeHtml(s: string): string {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+}
+
+async function editProfile(row: ProfileRow, field: 'level' | 'total_xp' | 'play_seconds' | 'kills', label: string, current: number): Promise<void> {
+  const input = window.prompt(`设置 ${row.display_name} 的${label}`, String(current));
+  if (input === null) return;
+  const num = Math.max(0, Math.round(Number(input) || 0));
+  try {
+    await supa('PATCH', `/rest/v1/profiles?id=eq.${encodeURIComponent(row.id)}`, {
+      [field]: field === 'level' ? Math.max(1, num) : num,
+      updated_at: new Date().toISOString(),
+    });
+    log(`修改 ${row.display_name} 的${label}为 ${num}`);
+    await loadCloud();
+  } catch (err) {
+    window.alert(err instanceof Error ? err.message : String(err));
+  }
+}
+
+async function resetProfile(row: ProfileRow): Promise<void> {
+  if (!window.confirm(`重置 ${row.display_name} 的云端战绩?`)) return;
+  try {
+    await supa('PATCH', `/rest/v1/profiles?id=eq.${encodeURIComponent(row.id)}`, {
+      level: 1, total_xp: 0, play_seconds: 0, kills: 0, updated_at: new Date().toISOString(),
+    });
+    log(`重置 ${row.display_name} 的云端战绩`);
+    await loadCloud();
+  } catch (err) {
+    window.alert(err instanceof Error ? err.message : String(err));
+  }
+}
+
+async function deletePlayer(row: ProfileRow): Promise<void> {
+  if (!window.confirm(`删除云端玩家 ${row.display_name}?账号与战绩将一并移除,不可恢复!`)) return;
+  try {
+    // profiles.id 即 auth.users.id,删除用户会级联删除档案
+    await supa('DELETE', `/auth/v1/users/${encodeURIComponent(row.id)}`);
+    log(`删除云端玩家 ${row.display_name}`);
+    await loadCloud();
+  } catch (err) {
+    window.alert(err instanceof Error ? err.message : String(err));
+  }
+}
+
+// ---------- 管理模式切换 ----------
+
+$('btn-admin-mode').addEventListener('click', () => {
+  if (manageMode) {
+    manageMode = false;
+    manageKey = '';
+    localStorage.removeItem(SERVICE_KEY);
+    updateModeUi();
+    log('已退出管理模式');
+    void loadCloud();
+    return;
+  }
+  const input = window.prompt('输入 Supabase service_role key（仅存本机浏览器，不会上传）');
+  if (!input || !input.trim()) return;
+  const candidate = input.trim();
+  void (async () => {
+    try {
+      const res = await fetch(`${CLOUD.supabaseUrl}/rest/v1/profiles?select=id&limit=1`, {
+        headers: { apikey: candidate, Authorization: `Bearer ${candidate}` },
+      });
+      if (!res.ok) throw new Error(`密钥验证失败 (${res.status})`);
+      manageKey = candidate;
+      manageMode = true;
+      localStorage.setItem(SERVICE_KEY, manageKey);
+      updateModeUi();
+      log('已切换到管理模式');
+      await loadCloud();
+      renderLocal();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : String(err));
+    }
+  })();
+});
+
+$('dash-logout').addEventListener('click', () => $('btn-admin-mode').click());
+$('cloud-refresh').addEventListener('click', () => void loadCloud());
+$('cloud-search').addEventListener('keydown', (e) => {
+  if ((e as KeyboardEvent).key === 'Enter') void loadCloud();
+});
+
+// ---------- GitHub 仓库存档 ----------
 
 const GH_TOKEN_KEY = 'glorr.admin.ghToken';
 const GH_REPO_KEY = 'glorr.admin.ghRepo';
 const GH_DIR = 'glorr-saves';
-
-interface GhEntry {
-  name: string;
-  path: string;
-  sha: string;
-}
 
 function ghB64(s: string): string {
   const bytes = new TextEncoder().encode(s);
@@ -497,17 +258,17 @@ function ghHeaders(token: string, json = false): Record<string, string> {
   if (json) h['content-type'] = 'application/json';
   return h;
 }
-async function ghList(token: string, repo: string): Promise<GhEntry[]> {
+async function ghList(token: string, repo: string): Promise<{ name: string; path: string; sha: string }[]> {
   const res = await fetch(ghUrl(repo, GH_DIR), { headers: ghHeaders(token) });
   if (res.status === 404) return [];
   if (!res.ok) throw new Error(`列目录失败(${res.status})`);
-  const arr = (await res.json()) as { name: string; path: string; sha: string; type: string }[];
+  const arr = await res.json() as { name: string; path: string; sha: string; type: string }[];
   return arr.filter((x) => x.type === 'file' && x.name.endsWith('.json'));
 }
 async function ghRead(token: string, repo: string, path: string): Promise<Record<string, unknown>> {
   const res = await fetch(ghUrl(repo, path), { headers: ghHeaders(token) });
   if (!res.ok) throw new Error(`读取失败(${res.status})`);
-  const j = (await res.json()) as { content?: string };
+  const j = await res.json() as { content?: string };
   if (!j.content) throw new Error('文件无内容');
   return JSON.parse(ghB64d(j.content)) as Record<string, unknown>;
 }
@@ -527,11 +288,9 @@ async function ghDelete(token: string, repo: string, path: string, sha: string):
 }
 
 function setGhMsg(text: string, kind: 'ok' | 'err' | '' = ''): void {
-  const el = document.getElementById('gh-msg');
-  if (el) {
-    el.textContent = text;
-    el.className = `msg${kind ? ` ${kind}` : ''}`;
-  }
+  const el = $('gh-msg');
+  el.textContent = text;
+  el.className = `msg${kind ? ` ${kind === 'ok' ? 'ok-text' : ''}` : ''}`;
 }
 
 async function loadGh(): Promise<void> {
@@ -546,8 +305,7 @@ async function loadGh(): Promise<void> {
   setGhMsg('加载中…');
   try {
     const entries = await ghList(token, repo);
-    const tbody = document.querySelector('#ghtable tbody');
-    if (!tbody) return;
+    const tbody = document.querySelector('#ghtable tbody')!;
     tbody.innerHTML = '';
     if (entries.length === 0) {
       tbody.innerHTML = '<tr><td colspan="7">仓库里还没有存档(游玩端 /account 上传后出现)</td></tr>';
@@ -564,61 +322,44 @@ async function loadGh(): Promise<void> {
       const slots = Array.isArray(data.slotsList) ? (data.slotsList as unknown[]).filter(Boolean) : [];
       const upd = Number(data.updatedAt ?? 0);
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${name}</td><td>${lv}</td><td>${xp}</td><td>${kills}</td><td>${inv.length + slots.length}</td><td>${fmtTime(upd)}</td>`;
+      tr.innerHTML = `<td>${escapeHtml(name)}</td><td>${lv}</td><td>${xp}</td><td>${kills}</td><td>${inv.length + slots.length}</td><td>${fmtTime(upd)}</td>`;
       const td = document.createElement('td');
-      const add = (label: string, cls: string, fn: () => void) => {
-        const b = document.createElement('button');
-        b.className = `actbtn ${cls}`.trim();
-        b.textContent = label;
-        b.addEventListener('click', fn);
-        td.appendChild(b);
-      };
-      add('改等级', '', () => {
+      addBtn(td, '改等级', '', () => {
         const v = window.prompt(`设置 ${name} 的等级(1-200)`, String(lv));
         if (!v) return;
         const n = Math.max(1, Math.min(200, Math.round(Number(v) || 1)));
         void (async () => {
           try {
             await ghWrite(token, repo, entry.path, { ...data, level: n, updatedAt: Date.now() }, entry.sha);
-            setGhMsg(`已修改 ${name} 等级为 ${n}`, 'ok');
+            log(`修改仓库存档 ${name} 等级为 ${n}`);
             await loadGh();
           } catch (err) {
             setGhMsg(err instanceof Error ? err.message : String(err), 'err');
           }
         })();
       });
-      add('重置存档', 'danger', () => {
+      addBtn(td, '重置存档', 'danger', () => {
         if (!window.confirm(`重置 ${name} 的仓库存档?`)) return;
         void (async () => {
           try {
-            await ghWrite(
-              token,
-              repo,
-              entry.path,
-              {
-                name,
-                level: 1,
-                xp: 0,
-                kills: 0,
-                inv: START_KIT.map((id) => ({ id, rarity: 0 })),
-                slotsList: [],
-                updatedAt: Date.now(),
-              },
-              entry.sha,
-            );
-            setGhMsg(`已重置 ${name}`, 'ok');
+            await ghWrite(token, repo, entry.path, {
+              name, level: 1, xp: 0, kills: 0,
+              inv: START_KIT.map((id) => ({ id, rarity: 0 })),
+              slotsList: [], updatedAt: Date.now(),
+            }, entry.sha);
+            log(`重置仓库存档 ${name}`);
             await loadGh();
           } catch (err) {
             setGhMsg(err instanceof Error ? err.message : String(err), 'err');
           }
         })();
       });
-      add('删除', 'danger', () => {
+      addBtn(td, '删除', 'danger', () => {
         if (!window.confirm(`删除仓库中的 ${name} 存档?此操作不可恢复!`)) return;
         void (async () => {
           try {
             await ghDelete(token, repo, entry.path, entry.sha);
-            setGhMsg(`已删除 ${name}`, 'ok');
+            log(`删除仓库存档 ${name}`);
             await loadGh();
           } catch (err) {
             setGhMsg(err instanceof Error ? err.message : String(err), 'err');
@@ -629,19 +370,86 @@ async function loadGh(): Promise<void> {
       tbody.appendChild(tr);
     }
     setGhMsg(`已加载 ${entries.length} 份存档`, 'ok');
+    log(`加载 GitHub 仓库存档 ${entries.length} 份`);
   } catch (err) {
     setGhMsg(err instanceof Error ? err.message : String(err), 'err');
   }
 }
 
-async function boot(): Promise<void> {
-  const online = await probeServer();
-  if (!online) {
-    enterLocal();
+// ---------- 本机存档 ----------
+
+interface LocalUser {
+  name: string;
+  level?: number;
+  xp?: number;
+  kills?: number;
+  inv?: { id: string; rarity: number }[];
+  slotsList?: ({ id: string; rarity: number } | null)[];
+}
+
+function localUsers(): Record<string, LocalUser> {
+  try {
+    const obj = JSON.parse(localStorage.getItem('glorr.users') || '{}') as Record<string, LocalUser>;
+    return obj && typeof obj === 'object' ? obj : {};
+  } catch {
+    return {};
+  }
+}
+
+function renderLocal(): void {
+  const users = localUsers();
+  const names = Object.keys(users);
+  const cur = localStorage.getItem('glorr.currentAccount') || '';
+  const tbody = document.querySelector('#localtable tbody')!;
+  tbody.innerHTML = '';
+  if (names.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6">本机还没有账号(游玩端 /account 注册后会出现在这里)</td></tr>';
     return;
   }
-  if (adminToken) enterDash();
+  for (const name of names) {
+    const u = users[name];
+    const isCur = name === cur;
+    const inv = Array.isArray(u.inv) ? u.inv : [];
+    const slots = Array.isArray(u.slotsList) ? u.slotsList.filter(Boolean) : [];
+    const tr = document.createElement('tr');
+    tr.innerHTML =
+      `<td>${escapeHtml(name)}${isCur ? ' <span class="tag admin">当前</span>' : ''}</td>` +
+      `<td>${u.level ?? 1}</td><td>${u.xp ?? 0}</td><td>${u.kills ?? 0}</td><td>${inv.length + slots.length}</td>`;
+    const td = document.createElement('td');
+    addBtn(td, '设为当前', '', () => {
+      localStorage.setItem('glorr.currentAccount', name);
+      localStorage.setItem('glorr.save', JSON.stringify({
+        level: u.level ?? 1, xp: u.xp ?? 0, kills: u.kills ?? 0,
+        inv: u.inv ?? START_KIT.map((id) => ({ id, rarity: 0 })),
+        slotsList: u.slotsList ?? [],
+      }));
+      log(`切换本机账号为 ${name}`);
+      renderLocal();
+    });
+    addBtn(td, '清空存档', 'danger', () => {
+      if (!window.confirm(`清空 ${name} 的本机存档?`)) return;
+      u.level = 1; u.xp = 0; u.kills = 0;
+      u.inv = START_KIT.map((id) => ({ id, rarity: 0 }));
+      u.slotsList = [];
+      localStorage.setItem('glorr.users', JSON.stringify(users));
+      if (isCur) localStorage.removeItem('glorr.save');
+      log(`清空本机存档 ${name}`);
+      renderLocal();
+    });
+    addBtn(td, '删除', 'danger', () => {
+      if (!window.confirm(`删除本机账号 ${name}?此操作不可恢复!`)) return;
+      delete users[name];
+      localStorage.setItem('glorr.users', JSON.stringify(users));
+      if (isCur) localStorage.removeItem('glorr.currentAccount');
+      log(`删除本机账号 ${name}`);
+      renderLocal();
+    });
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
 }
+
+// ---------- 启动 ----------
 
 const ghTokenEl = document.getElementById('gh-token') as HTMLInputElement | null;
 const ghRepoEl = document.getElementById('gh-repo') as HTMLInputElement | null;
@@ -649,4 +457,7 @@ if (ghTokenEl) ghTokenEl.value = localStorage.getItem(GH_TOKEN_KEY) || '';
 if (ghRepoEl) ghRepoEl.value = localStorage.getItem(GH_REPO_KEY) || 'apple-PC/glorr';
 document.getElementById('gh-load')?.addEventListener('click', () => void loadGh());
 
-void boot();
+updateModeUi();
+renderLocal();
+void loadCloud();
+log('管理后台已就绪');

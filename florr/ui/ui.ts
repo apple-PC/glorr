@@ -9,10 +9,7 @@ import { drawMinimap } from '@/view/minimap';
 import { rotationSpeed } from '@/data/petals';
 import { TAU } from '@/sim/math';
 import { applyI18n, lang, localizedName, onLangChange, t } from '@/i18n';
-import {
-  fetchLeaderboard, isConfigured, loadConfig, loadSession, providerLabel, saveConfig,
-  syncStats, type BoardSort, type CloudConfig, type CloudProvider,
-} from '@/cloud/cloud';
+import { fetchLeaderboard, isConfigured, type BoardSort } from '@/cloud/cloud';
 
 export interface UiCallbacks {
   onEquip(uid: number, slot: number, row?: 'main' | 'sub'): void;
@@ -107,7 +104,6 @@ export class Ui {
     this.bindDrag();
     this.bindCraft();
     this.bindChat();
-    this.bindCloud();
     this.bindLeaderboard();
     onLangChange(() => this.refreshI18n());
   }
@@ -215,59 +211,11 @@ export class Ui {
     });
   }
 
-  // ---------- 云端账户 / 排行榜 ----------
+  // ---------- 排行榜 ----------
+  // 云端连接配置已内置,玩家端不展示任何后端地址或密钥。
 
-  private bindCloud(): void {
-    const provider = document.getElementById('cloudprovider') as HTMLSelectElement | null;
-    if (!provider) return;
-    const c = loadConfig();
-    const val = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value ?? '';
-    provider.value = c.provider;
-    (document.getElementById('cloudurl') as HTMLInputElement).value = c.supabaseUrl;
-    (document.getElementById('cloudkey') as HTMLInputElement).value = c.supabaseKey;
-    (document.getElementById('cloudapi') as HTMLInputElement).value = c.firebaseApiKey;
-    (document.getElementById('cloudproject') as HTMLInputElement).value = c.firebaseProjectId;
-    (document.getElementById('cloudapp') as HTMLInputElement).value = c.firebaseAppId;
-    const toggle = () => {
-      document.querySelectorAll<HTMLElement>('[data-cloud]').forEach((el) => {
-        el.classList.toggle('hidden', el.dataset.cloud !== provider.value);
-      });
-    };
-    provider.addEventListener('change', toggle);
-    toggle();
-    document.getElementById('cloudsave')?.addEventListener('click', () => {
-      const cfg: CloudConfig = {
-        provider: provider.value as CloudProvider,
-        supabaseUrl: val('cloudurl').trim(),
-        supabaseKey: val('cloudkey').trim(),
-        firebaseApiKey: val('cloudapi').trim(),
-        firebaseProjectId: val('cloudproject').trim(),
-        firebaseAppId: val('cloudapp').trim(),
-      };
-      saveConfig(cfg);
-      this.refreshCloudStatus();
-      this.toast(t('common.saved'));
-    });
-    document.getElementById('syncstats')?.addEventListener('click', () => this.cb.onSyncStats());
-    document.getElementById('boardbtnsettings')?.addEventListener('click', () => this.cb.onOpenLeaderboard());
-    this.refreshCloudStatus();
-  }
-
-  refreshCloudStatus(): void {
-    const el = document.getElementById('cloudstatus');
-    if (!el) return;
-    const c = loadConfig();
-    const s = loadSession();
-    if (!isConfigured(c)) {
-      el.textContent = t('settings.cloudOff');
-      el.classList.add('off');
-      return;
-    }
-    el.classList.remove('off');
-    el.textContent = `${t('settings.cloudOn', { provider: providerLabel(c.provider) })} · ${
-      s && s.provider === c.provider ? t('settings.cloudSigned', { name: s.name }) : t('settings.cloudLogin')
-    }`;
-  }
+  /** 兼容旧调用:设置页已移除云端状态区,保留空实现 */
+  refreshCloudStatus(): void { /* no-op */ }
 
   private boardSort: BoardSort = 'totalXp';
   private leaderModal = document.getElementById('leaderboardmodal')!;
@@ -346,9 +294,6 @@ export class Ui {
   private accMode: 'login' | 'register' = 'login';
 
   bindAccount(): void {
-    // 管理后台链接:保留当前查询参数(公网托管的 sharecode)
-    const adminLink = document.getElementById('adminlink') as HTMLAnchorElement | null;
-    if (adminLink) adminLink.href = `admin${location.search}`;
     // 账号页:切换服务器
     document.getElementById('acc-server-switch')!.addEventListener('click', (e) => {
       e.preventDefault();
@@ -431,10 +376,6 @@ export class Ui {
 
   hideSettings(): void {
     this.settingsModal.classList.add('hidden');
-  }
-
-  showAdminLink(show: boolean): void {
-    document.getElementById('adminlinkrow')!.classList.toggle('hidden', !show);
   }
 
   private buildServerList(): void {

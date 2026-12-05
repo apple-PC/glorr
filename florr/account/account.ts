@@ -3,7 +3,7 @@
 import { RARITY_COLORS, START_KIT, rarityName } from '@/data/rules';
 import { getPetal } from '@/data/petals';
 import { applyI18n, lang, t } from '@/i18n';
-import { cloudAuth, clearSession, isConfigured, loadConfig, loadSession, saveConfig, type CloudConfig, type CloudProvider } from '@/cloud/cloud';
+import { cloudAuth, clearSession, isConfigured, loadConfig, loadSession } from '@/cloud/cloud';
 
 const USERS_KEY = 'glorr.users';
 const CUR_KEY = 'glorr.currentAccount';
@@ -337,49 +337,9 @@ function withBusy(btn: HTMLButtonElement, busy: boolean, label: string): void {
   btn.textContent = busy ? '请稍候…' : label;
 }
 
-// ---------- 云端配置 ----------
-
-function bindCloudConfig(): void {
-  const provider = $('acc-cloud-provider') as HTMLSelectElement;
-  const cfg = loadConfig();
-  provider.value = cfg.provider;
-  ($('acc-cloud-url') as HTMLInputElement).value = cfg.supabaseUrl;
-  ($('acc-cloud-key') as HTMLInputElement).value = cfg.supabaseKey;
-  ($('acc-cloud-api') as HTMLInputElement).value = cfg.firebaseApiKey;
-  ($('acc-cloud-project') as HTMLInputElement).value = cfg.firebaseProjectId;
-  ($('acc-cloud-app') as HTMLInputElement).value = cfg.firebaseAppId;
-  const hint = $('acc-cloud-hint');
-  hint.textContent = isConfigured(cfg) ? t('account.cloudReady') : t('account.cloudMissing');
-  const ids: Record<string, string[]> = {
-    supabase: ['acc-cloud-url', 'acc-cloud-key'],
-    firebase: ['acc-cloud-api', 'acc-cloud-project', 'acc-cloud-app'],
-  };
-  const toggle = () => {
-    for (const [key, list] of Object.entries(ids)) {
-      for (const id of list) $(id).classList.toggle('hidden', provider.value !== key);
-    }
-  };
-  provider.addEventListener('change', toggle);
-  toggle();
-  $('acc-cloud-save').addEventListener('click', () => {
-    const next: CloudConfig = {
-      provider: provider.value as CloudProvider,
-      supabaseUrl: ($('acc-cloud-url') as HTMLInputElement).value.trim(),
-      supabaseKey: ($('acc-cloud-key') as HTMLInputElement).value.trim(),
-      firebaseApiKey: ($('acc-cloud-api') as HTMLInputElement).value.trim(),
-      firebaseProjectId: ($('acc-cloud-project') as HTMLInputElement).value.trim(),
-      firebaseAppId: ($('acc-cloud-app') as HTMLInputElement).value.trim(),
-    };
-    saveConfig(next);
-    hint.textContent = isConfigured(next) ? t('account.cloudReady') : t('account.cloudMissing');
-    setMsg('acc-cloud-msg', t('common.saved'), 'ok');
-  });
-}
-
 // ---------- 绑定 ----------
 
 function bind(): void {
-  bindCloudConfig();
   $('acc-board').addEventListener('click', () => { location.href = '../?board=1'; });
   $('tab-login').addEventListener('click', () => setMode('login'));
   $('tab-register').addEventListener('click', () => setMode('register'));

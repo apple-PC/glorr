@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>glorr — 账号</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%23ffd94d'/><circle cx='16' cy='6' r='5' fill='%23ff8fb3'/><circle cx='16' cy='26' r='5' fill='%23ff8fb3'/><circle cx='6' cy='16' r='5' fill='%23ff8fb3'/><circle cx='26' cy='16' r='5' fill='%23ff8fb3'/></svg>" />
-  <script type="module" crossorigin src="../assets/account-x_nP0G_w.js"></script>
-  <link rel="modulepreload" crossorigin href="../assets/rules-gm-XBVmp.js">
-  <link rel="modulepreload" crossorigin href="../assets/cloud-K9lRhYoJ.js">
+  <script type="module" crossorigin src="../assets/account-BRdCj4TA.js"></script>
+  <link rel="modulepreload" crossorigin href="../assets/cloud-CwQXgQLF.js">
+  <link rel="modulepreload" crossorigin href="../assets/petals-B3JRNrud.js">
   <link rel="stylesheet" crossorigin href="../assets/account-C8v-8QaB.css">
 </head>
 <body>
@@ -25,20 +25,7 @@
         <input id="acc-pass" type="password" data-i18n-placeholder="account.password" placeholder="密码(至少 4 位)" autocomplete="current-password" />
         <div id="acc-msg" class="msg"></div>
         <button id="acc-go" class="btn primary" type="button" data-i18n="account.login">登录</button>
-        <div id="acc-cloud-hint" class="hint" data-i18n="account.localHint">未配置云端时,账号与存档默认存于本机 localStorage。</div>
-        <div class="sectitle" data-i18n="account.cloudConfig">云端账户配置</div>
-        <select id="acc-cloud-provider">
-          <option value="none" selected data-i18n="common.none">未配置</option>
-          <option value="supabase">Supabase</option>
-          <option value="firebase">Firebase</option>
-        </select>
-        <input id="acc-cloud-url" type="url" placeholder="https://xxx.supabase.co" />
-        <input id="acc-cloud-key" type="text" placeholder="Supabase anon key" />
-        <input id="acc-cloud-api" type="text" placeholder="Firebase API key" />
-        <input id="acc-cloud-project" type="text" placeholder="Firebase project ID" />
-        <input id="acc-cloud-app" type="text" placeholder="Firebase app ID" />
-        <button id="acc-cloud-save" class="btn ghost" type="button" data-i18n="common.save">保存</button>
-        <div id="acc-cloud-msg" class="msg"></div>
+        <div id="acc-cloud-hint" class="hint" data-i18n="account.cloudReady">云端账号已启用:注册后自动进入排行榜,换设备登录即可继承战绩。</div>
       </div>
 
       <div id="profileview" class="hidden">

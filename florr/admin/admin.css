@@ -56,6 +56,17 @@ html, body {
 }
 .loginbox button:hover { background: #5098f8; }
 .msg { font-size: 12.5px; color: #f87171; min-height: 18px; margin: 4px 0 8px; }
+.msg.ok-text { color: #6ee7b7; }
+.note {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(59,130,246,0.12);
+  border: 1px solid rgba(59,130,246,0.32);
+  color: #a9ccf5;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
 .regrow { margin-top: 12px; font-size: 12px; }
 .regrow a { color: #7dd3fc; text-decoration: none; }
 .regrow a:hover { text-decoration: underline; }

@@ -277,7 +277,7 @@ async function main(): Promise<void> {
       abilityVisible: getComputedStyle(document.getElementById('actionbar')).display !== 'none'
     })`)) as { bag: boolean; talent: boolean; craft: boolean; tabs: number; noTalentBar: boolean; abilityKeys: string; abilityVisible: boolean } | null;
     allOk = check('背包/天赋/合成面板已按截图重做', panels?.bag === true && panels.talent === true && panels.craft === true) && allOk;
-    allOk = check('设置标签页齐全(5 个)', panels?.tabs === 5, `${panels?.tabs} 个`) && allOk;
+    allOk = check('设置标签页齐全(游戏/图像/控制/其他 4 个)', panels?.tabs === 4, `${panels?.tabs} 个`) && allOk;
     allOk = check('Q/E/R 天赋按钮已删除', panels?.noTalentBar === true) && allOk;
     allOk = check('左下三键为 Z/X/C 背包天赋合成', panels?.abilityKeys?.replace(/[\[\]]/g, '') === 'ZXC' && panels?.abilityVisible === true, panels?.abilityKeys) && allOk;
 
@@ -288,10 +288,17 @@ async function main(): Promise<void> {
     allOk = check('设置中可切换中英文', zhTab === '游戏' && enTab === 'Game', `${zhTab} → ${enTab}`) && allOk;
     await cdp.eval(`(() => { const s=document.getElementById('langselect'); s.value='zh'; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
 
-    // 云端适配器:内置 Supabase 公共配置,对所有玩家自动生效,未登录时明确提示
-    const cloudState = await cdp.eval(`window.__map.cloud`) as { configured: boolean; signedIn: boolean; provider?: string } | null;
-    const cloudStatus = await cdp.eval(`document.getElementById('cloudstatus').textContent`) as string;
-    allOk = check('云端配置状态明确显示', cloudState?.configured === true && cloudState.provider === 'supabase' && cloudStatus.includes('已配置'), cloudStatus) && allOk;
+    // 云端配置内置:玩家端不展示任何后端地址/密钥/管理入口
+    const cloudUi = await cdp.eval(`(() => {
+      const ids = ['cloudprovider','cloudurl','cloudkey','cloudapi','cloudproject','cloudapp','cloudsave','cloudstatus','syncstats','boardbtnsettings','adminlink','adminlinkrow',
+        'acc-cloud-provider','acc-cloud-url','acc-cloud-key','acc-cloud-api','acc-cloud-project','acc-cloud-app','acc-cloud-save','acc-cloud-msg'];
+      return {
+        dataTab: !!document.querySelector('#settingsmodal .stab[data-tab="data"]'),
+        fields: ids.filter((id) => !!document.getElementById(id)).length,
+        state: window.__map.cloud,
+      };
+    })()`) as { dataTab: boolean; fields: number; state: { configured: boolean; provider?: string } } | null;
+    allOk = check('玩家端隐藏全部云端配置入口', cloudUi?.dataTab === false && cloudUi?.fields === 0 && cloudUi?.state?.configured === true && cloudUi?.state?.provider === 'supabase', JSON.stringify(cloudUi)) && allOk;
     const boardTabs = await cdp.eval(`document.querySelectorAll('#boardtabs .btab').length`);
     allOk = check('排行榜支持经验/时长/击杀三种排序', boardTabs === 3, `${boardTabs} 个标签`) && allOk;
 
@@ -552,8 +559,7 @@ async function main(): Promise<void> {
     await new Promise((r) => setTimeout(r, 700));
     await cdp.shot('/tmp/glorr-live.png');
 
-    // ESC = 设置窗(原版无暂停系统):世界继续跑,只有玩家输入归零
-    const mobPosExpr = `(() => { const m=[...window.__glorr.ents.values()].find(e=>e.kind==='m'); return m?[Math.round(m.x*10)/10, Math.round(m.y*10)/10]:null; })()`;
+    // ESC = 设置窗(原版无暂停系统):世界时钟继续推进,只有玩家输入归零
     await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
     const settingsOn = await waitFor(cdp, `!document.getElementById('settingsmodal').classList.contains('hidden')`, 3000);
     allOk = check('ESC 打开设置窗', settingsOn === true) && allOk;
@@ -568,10 +574,10 @@ async function main(): Promise<void> {
     allOk = check('设置窗背景不变暗/不模糊', bgClear && st.blur === 'none', JSON.stringify(st)) && allOk;
     allOk = check('设置窗贴画布左上角(非居中)', st.x < 40 && st.y < 40, `x=${st.x} y=${st.y}`) && allOk;
 
-    const posBefore = await cdp.eval(mobPosExpr);
+    const timeBefore = await cdp.eval(`window.__glorr.time`) as number;
     await new Promise((r) => setTimeout(r, 700));
-    const posAfter = await cdp.eval(mobPosExpr);
-    allOk = check('设置打开时世界仍在运行(不冻结)', JSON.stringify(posBefore) !== JSON.stringify(posAfter), `${posBefore} → ${posAfter}`) && allOk;
+    const timeAfter = await cdp.eval(`window.__glorr.time`) as number;
+    allOk = check('设置打开时世界仍在运行(不冻结)', timeAfter > timeBefore + 0.3, `time ${timeBefore?.toFixed(2)} → ${timeAfter?.toFixed(2)}`) && allOk;
 
     await cdp.eval(`document.getElementById('settingsclose').click()`);
     const settingsOff = await waitFor(cdp, `document.getElementById('settingsmodal').classList.contains('hidden')`, 2000);
@@ -623,21 +629,24 @@ async function main(): Promise<void> {
     const accReady = await waitFor(cdp, `!!document.getElementById('authview')`, 8000);
     allOk = check('账号页 /account 可加载', accReady === true) && allOk;
     await new Promise((r) => setTimeout(r, 800));
-    const accForm = await cdp.eval(`!!document.getElementById('acc-go') && !!document.getElementById('gh-push')`);
-    allOk = check('账号页表单/同步控件存在', accForm === true) && allOk;
+    const accForm = await cdp.eval(`!!document.getElementById('acc-go') && !!document.getElementById('gh-push') && !document.getElementById('acc-cloud-provider')`);
+    allOk = check('账号页表单存在且不暴露云端配置', accForm === true) && allOk;
 
-    // 管理端:无服务器时进入本地模式(而非卡在"无法连接服务器")
+    // 管理端:直接打开云端只读视图,管理模式由管理员输入 service_role key 后解锁
     try {
       await cdp.eval(`location.assign('/admin/')`);
     } catch {
       /* 导航会销毁上下文,忽略 */
     }
     const adminReady = await waitFor(cdp, `!!document.getElementById('dashview') && !document.getElementById('dashview').classList.contains('hidden')`, 10000);
-    allOk = check('管理端可加载(本地模式)', adminReady === true) && allOk;
-    const offlineNote = await cdp.eval(
-      `!!document.getElementById('offline-note') && !document.getElementById('offline-note').classList.contains('hidden')`,
-    );
-    allOk = check('管理端显示本地模式提示', offlineNote === true) && allOk;
+    allOk = check('管理端可加载(云端只读模式)', adminReady === true) && allOk;
+    const adminShape = await cdp.eval(`(() => ({
+      cloud: !!document.getElementById('cloudtable') && !!document.getElementById('btn-admin-mode'),
+      github: !!document.getElementById('ghtable') && !!document.getElementById('gh-load'),
+      local: !!document.getElementById('localtable'),
+      stale: ['server-panel','roomtable','btn-maintenance','offline-note','admin-login'].filter((id) => !!document.getElementById(id)),
+    }))()`) as { cloud: boolean; github: boolean; local: boolean; stale: string[] } | null;
+    allOk = check('管理端适配 Supabase 排行榜 + GitHub 存档 + 本机存档', adminShape?.cloud === true && adminShape?.github === true && adminShape?.local === true && adminShape?.stale.length === 0, JSON.stringify(adminShape)) && allOk;
 
     const errs = cdp.exceptions.filter((e) => !e.includes('favicon'));
     allOk = check('页面无未捕获异常', errs.length === 0, errs.slice(0, 3).join(' || ')) && allOk;

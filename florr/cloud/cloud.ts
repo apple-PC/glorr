@@ -33,11 +33,10 @@ export interface LeaderRow extends ProfileStats {
   name: string;
 }
 
-const CONFIG_KEY = 'glorr.cloud.config';
 const SESSION_KEY = 'glorr.cloud.session';
 
 // 内置公共配置:这是可公开的 publishable key(受 RLS 保护),写进前端让所有玩家自动连上云端。
-// 用户可在设置 → 数据 中覆盖为自己搭建的 Supabase / Firebase 项目。
+// 玩家端不提供任何后端地址或密钥的查看/修改入口。
 const DEFAULT: CloudConfig = {
   provider: 'supabase',
   supabaseUrl: 'https://pbqagxmxkqgzcgqmreak.supabase.co',
@@ -51,18 +50,11 @@ const EMPTY: CloudConfig = {
 };
 
 export function loadConfig(): CloudConfig {
-  try {
-    const raw = localStorage.getItem(CONFIG_KEY);
-    if (!raw) return { ...DEFAULT };
-    return { ...DEFAULT, ...(JSON.parse(raw) as Partial<CloudConfig>) };
-  } catch {
-    return { ...DEFAULT };
-  }
+  return { ...DEFAULT };
 }
 
-export function saveConfig(c: CloudConfig): void {
-  localStorage.setItem(CONFIG_KEY, JSON.stringify(c));
-}
+/** 兼容旧调用:云端配置固定为内置值,玩家端不再允许修改 */
+export function saveConfig(_c: CloudConfig): void { /* no-op */ }
 
 export function isConfigured(c: CloudConfig = loadConfig()): boolean {
   if (c.provider === 'supabase') return !!c.supabaseUrl && !!c.supabaseKey;

@@ -6,10 +6,9 @@
   <title>glorr — 社区共创花瓣对战</title>
   <meta name="description" content="glorr:开源社区共创的 Florr 式多人实时花瓣对战游戏" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%23ffd94d'/><circle cx='16' cy='6' r='5' fill='%23ff8fb3'/><circle cx='16' cy='26' r='5' fill='%23ff8fb3'/><circle cx='6' cy='16' r='5' fill='%23ff8fb3'/><circle cx='26' cy='16' r='5' fill='%23ff8fb3'/></svg>" />
-  <script type="module" crossorigin src="./assets/index-Cl9m1XlD.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/rules-gm-XBVmp.js">
-  <link rel="modulepreload" crossorigin href="./assets/cloud-K9lRhYoJ.js">
-  <link rel="modulepreload" crossorigin href="./assets/servers-DQAy1D5A.js">
+  <script type="module" crossorigin src="./assets/index-dJw8UtM-.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/cloud-CwQXgQLF.js">
+  <link rel="modulepreload" crossorigin href="./assets/petals-B3JRNrud.js">
   <link rel="stylesheet" crossorigin href="./assets/index-BIScG9Kk.css">
 </head>
 <body>
@@ -166,7 +165,7 @@
     <div class="modalbox">
       <div class="mtitle"><span data-i18n="common.settings">设置</span><button class="sclose" id="settingsclose" data-i18n-title="common.close" title="关闭">✕</button></div>
       <div class="stabbar">
-        <button class="stab active" data-tab="game" data-i18n="settings.tab.game">游戏</button><button class="stab" data-tab="graphics" data-i18n="settings.tab.graphics">图像</button><button class="stab" data-tab="controls" data-i18n="settings.tab.controls">控制</button><button class="stab" data-tab="other" data-i18n="settings.tab.other">其他</button><button class="stab" data-tab="data" data-i18n="settings.tab.data">数据</button>
+        <button class="stab active" data-tab="game" data-i18n="settings.tab.game">游戏</button><button class="stab" data-tab="graphics" data-i18n="settings.tab.graphics">图像</button><button class="stab" data-tab="controls" data-i18n="settings.tab.controls">控制</button><button class="stab" data-tab="other" data-i18n="settings.tab.other">其他</button>
       </div>
       <div class="sgroup" data-tab="game" data-i18n="settings.server">服务器</div>
       <div id="serverlist" data-tab="game"></div>
@@ -190,25 +189,6 @@
       <label class="srow-field" data-tab="other"><span data-i18n="settings.region">区服</span><select><option selected data-i18n="settings.region.cn">国服</option><option data-i18n="settings.region.global">国际服</option></select></label>
       <div class="sgroup" data-tab="other" data-i18n="settings.other">其他</div>
       <label class="scheck" data-tab="other"><input type="checkbox" /> <span data-i18n="settings.fps">显示帧率</span></label>
-      <div id="adminlinkrow" class="hidden" data-tab="data">
-        <a id="adminlink" href="/admin" target="_blank" rel="noopener" class="ghostbtn" data-i18n="settings.admin">打开管理后台</a>
-      </div>
-      <div class="sgroup" data-tab="data" data-i18n="settings.data">数据</div>
-      <div data-tab="data" style="color:#3a4038;font-size:11px;line-height:1.6;" data-i18n="settings.localSave">存档保存在本机浏览器中;删除浏览器数据会丢失进度。</div>
-      <div class="sgroup" data-tab="data" data-i18n="settings.cloud">云端账户(排行榜)</div>
-      <div data-tab="data" style="font-size:11px;line-height:1.5;color:#3a4038;" data-i18n="settings.cloudHint">选择 Supabase 或 Firebase 并填入项目公开配置;配置保存在本机浏览器。</div>
-      <label class="srow-field" data-tab="data"><span>Provider</span><select id="cloudprovider"><option value="none" selected data-i18n="common.none">未配置</option><option value="supabase">Supabase</option><option value="firebase">Firebase</option></select></label>
-      <label class="srow-field" data-tab="data" data-cloud="supabase"><span data-i18n="settings.cloudUrl">Supabase URL</span><input id="cloudurl" type="url" placeholder="https://xxx.supabase.co" /></label>
-      <label class="srow-field" data-tab="data" data-cloud="supabase"><span data-i18n="settings.cloudKey">公开 Key</span><input id="cloudkey" type="text" placeholder="eyJ..." /></label>
-      <label class="srow-field" data-tab="data" data-cloud="firebase"><span data-i18n="settings.cloudApi">Firebase API Key</span><input id="cloudapi" type="text" placeholder="AIza..." /></label>
-      <label class="srow-field" data-tab="data" data-cloud="firebase"><span data-i18n="settings.cloudProject">Firebase 项目 ID</span><input id="cloudproject" type="text" placeholder="my-project" /></label>
-      <label class="srow-field" data-tab="data" data-cloud="firebase"><span data-i18n="settings.cloudApp">Firebase App ID</span><input id="cloudapp" type="text" placeholder="1:123:web:abc" /></label>
-      <div class="crow" data-tab="data">
-        <button id="cloudsave" class="ghostbtn" data-i18n="common.save">保存</button>
-        <button id="syncstats" class="ghostbtn" data-i18n="settings.sync">上传战绩</button>
-        <button id="boardbtnsettings" class="ghostbtn" data-i18n="common.leaderboard">排行榜</button>
-      </div>
-      <div id="cloudstatus" data-tab="data" class="fhint"></div>
     </div>
   </div>
 
