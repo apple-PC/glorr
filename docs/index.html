@@ -6,11 +6,11 @@
   <title>glorr — 社区共创花瓣对战</title>
   <meta name="description" content="glorr:开源社区共创的 Florr 式多人实时花瓣对战游戏" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%23ffd94d'/><circle cx='16' cy='6' r='5' fill='%23ff8fb3'/><circle cx='16' cy='26' r='5' fill='%23ff8fb3'/><circle cx='6' cy='16' r='5' fill='%23ff8fb3'/><circle cx='26' cy='16' r='5' fill='%23ff8fb3'/></svg>" />
-  <script type="module" crossorigin src="./assets/index-qrn-NepV.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/rules-CJqiCVVQ.js">
-  <link rel="modulepreload" crossorigin href="./assets/petals-tPlN-tXN.js">
+  <script type="module" crossorigin src="./assets/index-Cw3Rmh7N.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/rules-gm-XBVmp.js">
+  <link rel="modulepreload" crossorigin href="./assets/cloud-DdycU3jz.js">
   <link rel="modulepreload" crossorigin href="./assets/servers-DQAy1D5A.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-DrXcJOW0.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-BIScG9Kk.css">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -18,19 +18,22 @@
   <!-- ============ 游玩 HUD ============ -->
   <div id="hud" class="hidden">
     <div id="iconrow">
-      <button class="iconbtn" id="hudsettingsbtn" title="设置">
+      <button class="iconbtn" id="hudsettingsbtn" data-i18n-title="common.settings" title="设置">
         <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L3.16 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
       </button>
-      <a class="iconbtn" href="account/" target="_blank" rel="noopener" title="账号">
+      <a class="iconbtn" href="account/" target="_blank" rel="noopener" data-i18n-title="common.account" title="账号">
         <svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.7-8 6v2h16v-2c0-3.3-3.6-6-8-6z"/></svg>
       </a>
-      <button class="iconbtn" id="hudpetbtn" title="图鉴">
+      <button class="iconbtn" id="hudpetbtn" data-i18n-title="common.bestiary" title="图鉴">
         <svg viewBox="0 0 24 24"><path d="M12 2 4 6v12l8 4 8-4V6l-8-4zm0 2.3 5.5 2.8L12 9.9 6.5 7.1 12 4.3zM6 9l5 2.5V19l-5-2.5V9zm7 10v-7.5L18 9v7.5l-5 2.5z"/></svg>
       </button>
-      <a class="iconbtn" id="ghbtn" href="https://github.com/apple-PC/glorr" target="_blank" rel="noopener" title="GitHub 仓库">
+      <button class="iconbtn" id="quitbtn" data-i18n-title="common.exit" title="退出游戏">
+        <svg viewBox="0 0 24 24"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5v-2H5V5h5V3zm5.6 4.4L14.2 9l2.8 2.8H8v2h9l-2.8 2.8 1.4 1.4L21 12l-5.4-4.6z"/></svg>
+      </button>
+      <a class="iconbtn" id="ghbtn" href="https://github.com/apple-PC/glorr" target="_blank" rel="noopener" data-i18n-title="common.github" title="GitHub 仓库">
         <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
       </a>
-      <button class="iconbtn" id="soundbtn" title="音效开关">
+      <button class="iconbtn" id="soundbtn" data-i18n-title="common.sound" title="音效开关">
         <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4-.91 7-4.49 7-8.77s-3-7.86-7-8.77z"/></svg>
       </button>
     </div>
@@ -39,36 +42,35 @@
       <canvas id="hudavatar" width="52" height="52"></canvas>
       <div class="hudbox">
         <div id="hudname">—</div>
-        <div class="xpwrap"><div id="hudxp"></div><span id="hudlvl">等级 1 · 花朵</span></div>
-        <span id="hptext">血量:100.00%</span>
+        <div class="xpwrap"><div id="hudxp"></div><span id="hudlvl" data-i18n="hud.levelFlower">等级 1 · 花朵</span></div>
+        <span id="hptext" data-i18n="hud.hpFull">血量:100.00%</span>
       </div>
     </div>
 
     <div id="playerlist"></div>
 
-    <div id="questbox"><b>坏蛋</b><span>死亡 1000 次</span><div class="qbar"><div></div></div></div>
+    <div id="questbox"><b data-i18n="hud.quest">坏蛋</b><span data-i18n="hud.questGoal">死亡 1000 次</span><div class="qbar"><div></div></div></div>
     <div id="mapwrap">
       <canvas id="minimap" width="152" height="152"></canvas>
-      <div id="zonename"><span id="zonetext">花园</span><span id="pingspan"></span></div>
+      <div id="zonename"><span id="zonetext" data-i18n="hud.zone.garden">花园</span><span id="pingspan"></span></div>
     </div>
 
     <div id="petalbar">
       <div id="equiprow"></div>
       <div id="subrow"></div>
-      <div id="invrow"></div>
     </div>
 
     <div id="actionbar">
-      <button class="abtn bag" id="bagbtn" title="背包 (Z)">
+      <button class="abtn bag" id="bagbtn" data-i18n-title="hud.bag" title="背包 (Z)">
         <svg viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 1 6 0v1h2.2A2.8 2.8 0 0 1 20 7.8v10.4A2.8 2.8 0 0 1 17.2 21H6.8A2.8 2.8 0 0 1 4 18.2V7.8A2.8 2.8 0 0 1 6.8 5H9V4zm2 1h2V4a1 1 0 0 0-2 0v1z"/></svg>
         <span class="akey">[Z]</span>
       </button>
-      <button class="abtn talent" id="talentbtn" title="天赋 (X)">
+      <button class="abtn talent" id="talentbtn" data-i18n-title="hud.talent" title="天赋 (X)">
         <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 3a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm0 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>
         <span class="abadge" id="talentbadge">6</span>
         <span class="akey">[X]</span>
       </button>
-      <button class="abtn craft" id="craftbtn" title="合成 (C)">
+      <button class="abtn craft" id="craftbtn" data-i18n-title="hud.craft" title="合成 (C)">
         <svg viewBox="0 0 24 24"><path d="M9 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm7 0a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM8 14a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
         <span class="akey">[C]</span>
       </button>
@@ -76,26 +78,26 @@
 
     <div id="rotwrap">
       <canvas id="rotgauge" width="84" height="84"></canvas>
-      <span id="rotlabel">旋转 100%</span>
+      <span id="rotlabel" data-i18n="hud.rotationFull">旋转 100%</span>
     </div>
 
     <div id="chatwrap">
       <div id="chatlog"></div>
-      <input id="chatinput" maxlength="80" placeholder="(按 ENTER) 或点击此处聊天" />
+      <input id="chatinput" maxlength="80" data-i18n-placeholder="hud.chat" placeholder="(按 ENTER) 或点击此处聊天" />
     </div>
 
     <div id="statspanel" title="实时在线人数（本机标签页）与累计访问次数">
-      <span>在线 <b id="statsonline">1</b></span>
-      <span>累计 <b id="statsvisits">1</b></span>
+      <span><span data-i18n="hud.online">在线</span> <b id="statsonline">1</b></span>
+      <span><span data-i18n="hud.visits">累计</span> <b id="statsvisits">1</b></span>
     </div>
   </div>
 
   <!-- ============ 背包 ============ -->
   <div id="invmodal" class="fmodal hidden">
     <div class="fpanel">
-      <div class="fhead"><span>背包</span><span class="fsub" id="invcount">0 片</span><button class="fclose" data-close="invmodal">✕</button></div>
+      <div class="fhead"><span data-i18n="common.inventory">背包</span><span class="fsub" id="invcount">0 片</span><button class="fclose" data-close="invmodal">✕</button></div>
       <div class="fbody">
-        <div id="invtools"><label><input type="checkbox" id="invstack" /> 堆叠</label><input id="invsearch" maxlength="16" placeholder="拖动花瓣进行装备" autocomplete="off" /></div>
+        <div id="invtools"><label><input type="checkbox" id="invstack" /> <span data-i18n="inv.stack">堆叠</span></label><input id="invsearch" maxlength="16" data-i18n-placeholder="inv.search" placeholder="拖动花瓣进行装备" autocomplete="off" /></div>
         <div id="invgrid"></div>
       </div>
     </div>
@@ -104,14 +106,14 @@
   <!-- ============ 天赋 ============ -->
   <div id="talentmodal" class="fmodal hidden">
     <div class="fpanel">
-      <div class="fhead"><span>天赋</span><span class="fsub">天赋点 <b id="tpnum">0</b></span><button class="fclose" data-close="talentmodal">✕</button></div>
+      <div class="fhead"><span data-i18n="common.talents">天赋</span><span class="fsub"><span data-i18n="talent.tp">天赋点</span> <b id="tpnum">0</b></span><button class="fclose" data-close="talentmodal">✕</button></div>
       <div class="fbody">
         <div id="talenttree">
           <svg id="talentlinks" viewBox="0 0 420 330"></svg>
           <div id="talentnodes"></div>
-          <button id="talentreset" title="返还全部天赋点">重置</button>
+          <button id="talentreset" data-i18n-title="talent.reset" data-i18n="talent.reset" title="返还全部天赋点">重置</button>
         </div>
-        <div class="fhint">升级获得天赋点(尾数 5 额外 +1,尾数 0 额外 +9)。点击节点消耗天赋点永久强化。</div>
+        <div class="fhint" data-i18n="talent.hint">升级获得天赋点(尾数 5 额外 +1,尾数 0 额外 +9)。点击节点消耗天赋点永久强化。</div>
       </div>
     </div>
   </div>
@@ -119,8 +121,25 @@
   <!-- ============ 图鉴 ============ -->
   <div id="bestmodal" class="fmodal hidden">
     <div class="fpanel">
-      <div class="fhead"><span>生物图鉴</span><span class="fsub" id="bestcount">0 种</span><button class="fclose" data-close="bestmodal">✕</button></div>
+      <div class="fhead"><span data-i18n="best.title">生物图鉴</span><span class="fsub" id="bestcount">0 种</span><button class="fclose" data-close="bestmodal">✕</button></div>
       <div class="fbody"><div id="bestlist"></div></div>
+    </div>
+  </div>
+
+  <!-- ============ 排行榜 ============ -->
+  <div id="leaderboardmodal" class="fmodal hidden">
+    <div class="fpanel">
+      <div class="fhead"><span data-i18n="board.title">排行榜</span><span class="fsub" id="boardcount">Top 20</span><button class="fclose" data-close="leaderboardmodal">✕</button></div>
+      <div class="fbody">
+        <div id="boardtabs">
+          <button class="btab active" data-sort="totalXp" data-i18n="board.tab.xp">累计经验</button>
+          <button class="btab" data-sort="playSeconds" data-i18n="board.tab.time">游玩时长</button>
+          <button class="btab" data-sort="kills" data-i18n="board.tab.kills">击杀数</button>
+        </div>
+        <div id="boardhead"><span data-i18n="board.rank">#</span><span data-i18n="board.player">玩家</span><span data-i18n="board.level">等级</span><span data-i18n="board.value">数值</span></div>
+        <div id="boardlist"></div>
+        <div id="boardmsg" class="fhint"></div>
+      </div>
     </div>
   </div>
 
@@ -129,15 +148,15 @@
   <!-- ============ 合成弹窗 ============ -->
   <div id="craftmodal" class="hidden">
     <div class="modalbox">
-      <div class="mtitle">合成 <span class="msub">5 合 1 · 失败随机损失 1-4 个材料</span></div>
+      <div class="mtitle"><span data-i18n="common.craft">合成</span> <span class="msub" data-i18n="craft.title">5 合 1 · 失败随机损失 1-4 个材料</span></div>
       <div class="crow"><select id="craftselect"></select></div>
-      <div class="crow" id="craftinfo">选择要合成的花瓣</div>
+      <div class="crow" id="craftinfo" data-i18n="craft.select">选择要合成的花瓣</div>
       <div class="crow"><canvas id="craftpreview" width="250" height="56"></canvas></div>
-      <div class="crow" style="font-size:11px;font-weight:800;">5 片相同花瓣合成更高品质</div>
+      <div class="crow" style="font-size:11px;font-weight:800;" data-i18n="craft.hint">5 片相同花瓣合成更高品质</div>
       <div id="craftgrid"></div>
       <div class="crow">
-        <button id="craftgo" class="greenbtn" disabled>合成</button>
-        <button id="craftclose" class="ghostbtn">关闭</button>
+        <button id="craftgo" class="greenbtn" disabled data-i18n="common.craft">合成</button>
+        <button id="craftclose" class="ghostbtn" data-i18n="common.close">关闭</button>
       </div>
     </div>
   </div>
@@ -145,37 +164,51 @@
   <!-- ============ 设置弹窗 ============ -->
   <div id="settingsmodal" class="hidden">
     <div class="modalbox">
-      <div class="mtitle"><span>设置</span><button class="sclose" id="settingsclose" title="关闭">✕</button></div>
+      <div class="mtitle"><span data-i18n="common.settings">设置</span><button class="sclose" id="settingsclose" data-i18n-title="common.close" title="关闭">✕</button></div>
       <div class="stabbar">
-        <button class="stab active" data-tab="game">游戏</button><button class="stab" data-tab="graphics">图像</button><button class="stab" data-tab="controls">控制</button><button class="stab" data-tab="other">其他</button><button class="stab" data-tab="data">数据</button>
+        <button class="stab active" data-tab="game" data-i18n="settings.tab.game">游戏</button><button class="stab" data-tab="graphics" data-i18n="settings.tab.graphics">图像</button><button class="stab" data-tab="controls" data-i18n="settings.tab.controls">控制</button><button class="stab" data-tab="other" data-i18n="settings.tab.other">其他</button><button class="stab" data-tab="data" data-i18n="settings.tab.data">数据</button>
       </div>
-      <div class="sgroup" data-tab="game">服务器</div>
+      <div class="sgroup" data-tab="game" data-i18n="settings.server">服务器</div>
       <div id="serverlist" data-tab="game"></div>
-      <div class="sgroup" data-tab="game">音效</div>
-      <label class="scheck" data-tab="game"><input type="checkbox" id="soundtoggle" checked /> 开启音效</label>
-      <div class="sgroup" data-tab="game">游戏</div>
-      <label class="scheck" data-tab="game"><input type="checkbox" /> 自动加入队伍</label>
-      <label class="scheck" data-tab="game"><input type="checkbox" checked /> 接收小队邀请</label>
-      <label class="scheck" data-tab="game"><input type="checkbox" /> 隐藏其他人的花瓣</label>
-      <label class="scheck" data-tab="game"><input type="checkbox" /> 自动装备掉落物</label>
-      <div class="sgroup" data-tab="graphics">画面</div>
-      <label class="srow-field" data-tab="graphics"><span>画质</span><select><option>流畅</option><option selected>标准</option><option>精细</option></select></label>
-      <label class="scheck" data-tab="graphics"><input type="checkbox" checked /> 显示花瓣轨迹</label>
-      <label class="scheck" data-tab="graphics"><input type="checkbox" /> 减少粒子效果</label>
-      <div class="sgroup" data-tab="controls">控制</div>
-      <label class="srow-field" data-tab="controls"><span>移动</span><select><option selected>鼠标跟随</option><option>方向键</option></select></label>
-      <label class="scheck" data-tab="controls"><input type="checkbox" checked /> 左键展开攻击</label>
-      <label class="scheck" data-tab="controls"><input type="checkbox" checked /> 右键收拢防御</label>
-      <div class="sgroup" data-tab="other">语言与区服</div>
-      <label class="srow-field" data-tab="other"><span>语言</span><select><option selected>简体中文</option></select></label>
-      <label class="srow-field" data-tab="other"><span>区服</span><select><option selected>国服</option><option>国际服</option></select></label>
-      <div class="sgroup" data-tab="other">其他</div>
-      <label class="scheck" data-tab="other"><input type="checkbox" /> 显示帧率</label>
+      <div class="sgroup" data-tab="game" data-i18n="common.sound">音效</div>
+      <label class="scheck" data-tab="game"><input type="checkbox" id="soundtoggle" checked /> <span data-i18n="settings.soundOn">开启音效</span></label>
+      <div class="sgroup" data-tab="game" data-i18n="settings.tab.game">游戏</div>
+      <label class="scheck" data-tab="game"><input type="checkbox" /> <span data-i18n="settings.autoTeam">自动加入队伍</span></label>
+      <label class="scheck" data-tab="game"><input type="checkbox" checked /> <span data-i18n="settings.teamInvite">接收小队邀请</span></label>
+      <label class="scheck" data-tab="game"><input type="checkbox" /> <span data-i18n="settings.hidePetals">隐藏其他人的花瓣</span></label>
+      <label class="scheck" data-tab="game"><input type="checkbox" /> <span data-i18n="settings.autoEquip">自动装备掉落物</span></label>
+      <div class="sgroup" data-tab="graphics" data-i18n="settings.graphics">画面</div>
+      <label class="srow-field" data-tab="graphics"><span data-i18n="settings.quality">画质</span><select><option data-i18n="settings.quality.smooth">流畅</option><option selected data-i18n="settings.quality.normal">标准</option><option data-i18n="settings.quality.fine">精细</option></select></label>
+      <label class="scheck" data-tab="graphics"><input type="checkbox" checked /> <span data-i18n="settings.trails">显示花瓣轨迹</span></label>
+      <label class="scheck" data-tab="graphics"><input type="checkbox" /> <span data-i18n="settings.reduceFx">减少粒子效果</span></label>
+      <div class="sgroup" data-tab="controls" data-i18n="settings.controls">控制</div>
+      <label class="srow-field" data-tab="controls"><span data-i18n="settings.move">移动</span><select><option selected data-i18n="settings.move.mouse">鼠标跟随</option><option data-i18n="settings.move.arrows">方向键</option></select></label>
+      <label class="scheck" data-tab="controls"><input type="checkbox" checked /> <span data-i18n="settings.leftAttack">左键展开攻击</span></label>
+      <label class="scheck" data-tab="controls"><input type="checkbox" checked /> <span data-i18n="settings.rightDefend">右键收拢防御</span></label>
+      <div class="sgroup" data-tab="other" data-i18n="settings.langRegion">语言与区服</div>
+      <label class="srow-field" data-tab="other"><span data-i18n="settings.language">语言</span><select id="langselect"><option value="zh" selected data-i18n="settings.lang.zh">简体中文</option><option value="en" data-i18n="settings.lang.en">English</option></select></label>
+      <label class="srow-field" data-tab="other"><span data-i18n="settings.region">区服</span><select><option selected data-i18n="settings.region.cn">国服</option><option data-i18n="settings.region.global">国际服</option></select></label>
+      <div class="sgroup" data-tab="other" data-i18n="settings.other">其他</div>
+      <label class="scheck" data-tab="other"><input type="checkbox" /> <span data-i18n="settings.fps">显示帧率</span></label>
       <div id="adminlinkrow" class="hidden" data-tab="data">
-        <a id="adminlink" href="/admin" target="_blank" rel="noopener" class="ghostbtn">打开管理后台</a>
+        <a id="adminlink" href="/admin" target="_blank" rel="noopener" class="ghostbtn" data-i18n="settings.admin">打开管理后台</a>
       </div>
-      <div class="sgroup" data-tab="data">数据</div>
-      <div data-tab="data" style="color:#3a4038;font-size:11px;line-height:1.6;">存档保存在本机浏览器中;删除浏览器数据会丢失进度。</div>
+      <div class="sgroup" data-tab="data" data-i18n="settings.data">数据</div>
+      <div data-tab="data" style="color:#3a4038;font-size:11px;line-height:1.6;" data-i18n="settings.localSave">存档保存在本机浏览器中;删除浏览器数据会丢失进度。</div>
+      <div class="sgroup" data-tab="data" data-i18n="settings.cloud">云端账户(排行榜)</div>
+      <div data-tab="data" style="font-size:11px;line-height:1.5;color:#3a4038;" data-i18n="settings.cloudHint">选择 Supabase 或 Firebase 并填入项目公开配置;配置保存在本机浏览器。</div>
+      <label class="srow-field" data-tab="data"><span>Provider</span><select id="cloudprovider"><option value="none" selected data-i18n="common.none">未配置</option><option value="supabase">Supabase</option><option value="firebase">Firebase</option></select></label>
+      <label class="srow-field" data-tab="data" data-cloud="supabase"><span data-i18n="settings.cloudUrl">Supabase URL</span><input id="cloudurl" type="url" placeholder="https://xxx.supabase.co" /></label>
+      <label class="srow-field" data-tab="data" data-cloud="supabase"><span data-i18n="settings.cloudKey">公开 Key</span><input id="cloudkey" type="text" placeholder="eyJ..." /></label>
+      <label class="srow-field" data-tab="data" data-cloud="firebase"><span data-i18n="settings.cloudApi">Firebase API Key</span><input id="cloudapi" type="text" placeholder="AIza..." /></label>
+      <label class="srow-field" data-tab="data" data-cloud="firebase"><span data-i18n="settings.cloudProject">Firebase 项目 ID</span><input id="cloudproject" type="text" placeholder="my-project" /></label>
+      <label class="srow-field" data-tab="data" data-cloud="firebase"><span data-i18n="settings.cloudApp">Firebase App ID</span><input id="cloudapp" type="text" placeholder="1:123:web:abc" /></label>
+      <div class="crow" data-tab="data">
+        <button id="cloudsave" class="ghostbtn" data-i18n="common.save">保存</button>
+        <button id="syncstats" class="ghostbtn" data-i18n="settings.sync">上传战绩</button>
+        <button id="boardbtnsettings" class="ghostbtn" data-i18n="common.leaderboard">排行榜</button>
+      </div>
+      <div id="cloudstatus" data-tab="data" class="fhint"></div>
     </div>
   </div>
 
@@ -183,11 +216,11 @@
   <div id="deathscreen" class="hidden">
     <div class="modalbox deathbox">
       <svg class="deadflower" viewBox="0 0 32 32"><circle cx="16" cy="16" r="7" fill="#8b8f6a"/><circle cx="16" cy="6" r="5" fill="#6a7050"/><circle cx="16" cy="26" r="5" fill="#6a7050"/><circle cx="6" cy="16" r="5" fill="#6a7050"/><circle cx="26" cy="16" r="5" fill="#6a7050"/></svg>
-      <h2>你死了</h2>
-      <div class="dstat">到达等级 <b id="deathlevel">1</b> · 击杀 <b id="deathkills">0</b></div>
+      <h2 data-i18n="death.title">你死了</h2>
+      <div class="dstat"><span data-i18n="death.reached">到达等级</span> <b id="deathlevel">1</b> · <span data-i18n="common.kills">击杀</span> <b id="deathkills">0</b></div>
       <div class="dlost" id="deathlost"></div>
-      <div class="dhint">死亡不会掉落花瓣,休息一下继续冒险</div>
-      <button id="respawnbtn" class="greenbtn big">重生</button>
+      <div class="dhint" data-i18n="death.hint">死亡不会掉落花瓣,休息一下继续冒险</div>
+      <button id="respawnbtn" class="greenbtn big" data-i18n="death.respawn">重生</button>
     </div>
   </div>
 
@@ -197,16 +230,16 @@
     <div class="accountbox">
       <div id="acclogo">glorr</div>
       <div class="acctabs">
-        <button id="tab-login" class="acctab active">登录</button>
-        <button id="tab-register" class="acctab">注册</button>
+        <button id="tab-login" class="acctab active" data-i18n="account.login">登录</button>
+        <button id="tab-register" class="acctab" data-i18n="account.register">注册</button>
       </div>
-      <input id="acc-name" maxlength="12" placeholder="名称(注册后不可修改)" autocomplete="username" />
-      <input id="acc-pass" type="password" placeholder="密码(至少 4 位)" autocomplete="current-password" />
+      <input id="acc-name" maxlength="12" data-i18n-placeholder="account.name" placeholder="名称(注册后不可修改)" autocomplete="username" />
+      <input id="acc-pass" type="password" data-i18n-placeholder="account.password" placeholder="密码(至少 4 位)" autocomplete="current-password" />
       <div id="acc-msg" class="accmsg"></div>
-      <button id="acc-go" class="greenbtn big">登录</button>
-      <div class="accserver">当前服务器:<b id="acc-server-name">—</b><a href="#" id="acc-server-switch">切换</a></div>
+      <button id="acc-go" class="greenbtn big" data-i18n="account.login">登录</button>
+      <div class="accserver"><span data-i18n="settings.server">当前服务器:</span><b id="acc-server-name">—</b><a href="#" id="acc-server-switch" data-i18n="menu.account">切换</a></div>
       <div class="accnote" id="acc-server-note"></div>
-      <div class="acchint">名称只在创建账号时设置;等级与花瓣保存在服务器,换设备登录即继承</div>
+      <div class="acchint" data-i18n="account.cloudReady">名称只在创建账号时设置;等级与花瓣保存在服务器,换设备登录即继承</div>
     </div>
   </div>
 
@@ -214,19 +247,19 @@
   <div id="menuscreen" class="hidden">
     <canvas id="menubg"></canvas>
     <div id="menuicons">
-      <button class="iconbtn" id="menusettingsbtn" title="设置">
+      <button class="iconbtn" id="menusettingsbtn" data-i18n-title="common.settings" title="设置">
         <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L3.16 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
       </button>
-      <a class="iconbtn" href="account/" target="_blank" rel="noopener" title="账号">
+      <a class="iconbtn" href="account/" target="_blank" rel="noopener" data-i18n-title="common.account" title="账号">
         <svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.7-8 6v2h16v-2c0-3.3-3.6-6-8-6z"/></svg>
       </a>
-      <a class="iconbtn" href="https://github.com/apple-PC/glorr" target="_blank" rel="noopener" title="图鉴(仓库)">
+      <a class="iconbtn" href="https://github.com/apple-PC/glorr" target="_blank" rel="noopener" data-i18n-title="menu.bestiary" title="图鉴(仓库)">
         <svg viewBox="0 0 24 24"><path d="M12 2 4 6v12l8 4 8-4V6l-8-4zm0 2.3 5.5 2.8L12 9.9 6.5 7.1 12 4.3zM6 9l5 2.5V19l-5-2.5V9zm7 10v-7.5L18 9v7.5l-5 2.5z"/></svg>
       </a>
       <a class="iconbtn" href="https://discord.com" target="_blank" rel="noopener" title="Discord">
         <svg viewBox="0 0 24 24"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.5 1a17 17 0 0 1 4.3 1.4A16 16 0 0 0 12 4a16 16 0 0 0-7.3 1.4A17 17 0 0 1 9 4l-.5-1A19 19 0 0 0 3.7 4.4C1 8.4.3 12.3.7 16.2a19 19 0 0 0 5.8 2.9l1.2-2a12 12 0 0 1-1.9-.9l.4-.3a13.6 13.6 0 0 0 11.6 0l.4.3a12 12 0 0 1-1.9.9l1.2 2a19 19 0 0 0 5.8-2.9c.5-4.5-.8-8.4-3-11.8zM8.5 14c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2zm7 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2z"/></svg>
       </a>
-      <button class="iconbtn" id="menusoundbtn" title="音效开关">
+      <button class="iconbtn" id="menusoundbtn" data-i18n-title="common.sound" title="音效开关">
         <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4-.91 7-4.49 7-8.77s-3-7.86-7-8.77z"/></svg>
       </button>
     </div>
@@ -236,28 +269,32 @@
         <canvas id="accavatar" width="34" height="34"></canvas>
         <div class="pmeta"><span class="pname" id="chipname">—</span><span class="plvl" id="chiplevel">—</span></div>
       </div>
-      <button id="readybtn" class="greenbtn big">Ready ▶</button>
+      <div id="menuselect" data-i18n="menu.selectMap">先选择地图,再点击准备</div>
       <div id="maprow">
-        <button class="mapbtn garden" id="map-garden">Garden</button>
-        <button class="mapbtn desert" id="map-desert">Desert</button>
-        <button class="mapbtn ocean" id="map-ocean">Ocean</button>
-        <button class="mapbtn jungle" id="map-jungle">Jungle</button>
-        <button class="mapbtn hell" id="map-hell">Hell</button>
+        <button class="mapbtn garden" id="map-garden" data-i18n="map.garden">花园</button>
+        <button class="mapbtn desert" id="map-desert" data-i18n="map.desert">沙漠</button>
+        <button class="mapbtn ocean" id="map-ocean" data-i18n="map.ocean">海洋</button>
+        <button class="mapbtn jungle" id="map-jungle" data-i18n="map.jungle">丛林</button>
+        <button class="mapbtn hell" id="map-hell" data-i18n="map.hell">地狱</button>
       </div>
-      <div id="menuhint">Made by apple-PC · 社区作品 · <a href="account/">账号</a> · <a href="https://github.com/apple-PC/glorr" target="_blank" rel="noopener">GitHub</a></div>
+      <div id="menubuttons">
+        <button id="readybtn" class="greenbtn big" disabled data-i18n="common.readySelect">请先选择地图</button>
+        <button id="leaderbtn" class="ghostbtn" data-i18n="common.leaderboard">排行榜</button>
+      </div>
+      <div id="menuhint">Made by apple-PC · <span data-i18n="menu.footer">社区作品</span> · <a href="account/" data-i18n="menu.accountLink">账号</a> · <a href="https://github.com/apple-PC/glorr" target="_blank" rel="noopener">GitHub</a></div>
     </div>
     <div id="serverpanel">
-      <div class="sp-hd">周边人数:0 · 掉落概率:100.00%</div>
-      <div class="sp-row"><span>You're <b>Online</b></span><span>US <b>--</b> EU <b>--</b></span></div>
-      <div class="sp-row"><span>帧率 <b>60</b> · 延迟 <b>0 毫秒</b></span></div>
+      <div class="sp-hd" data-i18n="menu.nearby">周边人数:0 · 掉落概率:100.00%</div>
+      <div class="sp-row"><span>You're <b data-i18n="menu.online">Online</b></span><span>US <b>--</b> EU <b>--</b></span></div>
+      <div class="sp-row"><span><span data-i18n="menu.ping">帧率</span> <b>60</b> · <span data-i18n="menu.latency">延迟</span> <b>0 毫秒</b></span></div>
     </div>
-    <div id="copyright">© 2026 M28 Games · glorr community</div>
+    <div id="copyright" data-i18n="menu.copyright">© 2026 M28 Games · glorr community</div>
   </div>
 
   <!-- ============ 加载屏 ============ -->
   <div id="loadingscreen">
     <div id="loadlogo">glorr</div>
-    <div id="loadtext">加载中<i class="dots"><i>.</i><i>.</i><i>.</i></i></div>
+    <div id="loadtext"><span data-i18n="common.loading">加载中</span><i class="dots"><i>.</i><i>.</i><i>.</i></i></div>
   </div>
 
   <div id="dragghost" class="hidden"></div>

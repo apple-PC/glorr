@@ -1,0 +1,265 @@
+// glorr 云端账户/排行榜适配层。
+// 支持 Supabase 与 Firebase 的公开 Web 配置;不把任何密钥写进源码。
+// 没有配置时所有函数明确返回未配置状态,UI 会提示用户,不会伪造云端数据。
+export type CloudProvider = 'none' | 'supabase' | 'firebase';
+
+export interface CloudConfig {
+  provider: CloudProvider;
+  supabaseUrl: string;
+  supabaseKey: string;
+  firebaseApiKey: string;
+  firebaseProjectId: string;
+  firebaseAppId: string;
+}
+
+export interface CloudSession {
+  provider: Exclude<CloudProvider, 'none'>;
+  accessToken: string;
+  userId: string;
+  name: string;
+  email: string;
+}
+
+export interface ProfileStats {
+  level: number;
+  totalXp: number;
+  playSeconds: number;
+  kills: number;
+}
+
+export type BoardSort = 'totalXp' | 'playSeconds' | 'kills';
+
+export interface LeaderRow extends ProfileStats {
+  name: string;
+}
+
+const CONFIG_KEY = 'glorr.cloud.config';
+const SESSION_KEY = 'glorr.cloud.session';
+
+const EMPTY: CloudConfig = {
+  provider: 'none', supabaseUrl: '', supabaseKey: '',
+  firebaseApiKey: '', firebaseProjectId: '', firebaseAppId: '',
+};
+
+export function loadConfig(): CloudConfig {
+  try {
+    const raw = localStorage.getItem(CONFIG_KEY);
+    if (!raw) return { ...EMPTY };
+    return { ...EMPTY, ...(JSON.parse(raw) as Partial<CloudConfig>) };
+  } catch {
+    return { ...EMPTY };
+  }
+}
+
+export function saveConfig(c: CloudConfig): void {
+  localStorage.setItem(CONFIG_KEY, JSON.stringify(c));
+}
+
+export function isConfigured(c: CloudConfig = loadConfig()): boolean {
+  if (c.provider === 'supabase') return !!c.supabaseUrl && !!c.supabaseKey;
+  if (c.provider === 'firebase') return !!c.firebaseApiKey && !!c.firebaseProjectId;
+  return false;
+}
+
+export function loadSession(): CloudSession | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as CloudSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSession(s: CloudSession): void {
+  localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+}
+
+export function clearSession(): void {
+  localStorage.removeItem(SESSION_KEY);
+}
+
+/** 名称 → 稳定邮箱:Supabase/Firebase Auth 都需要邮箱,名字仍作为显示名保存 */
+function authEmail(name: string): string {
+  let hex = '';
+  for (let i = 0; i < name.length; i++) hex += name.charCodeAt(i).toString(16).padStart(4, '0');
+  return `glorr_${hex.slice(0, 32) || '0'}@glorr.local`;
+}
+
+function errText(r: Response, body: string, fallback: string): string {
+  if (body) {
+    try {
+      const j = JSON.parse(body) as { message?: string; error?: { message?: string }; error_description?: string };
+      return j.message || j.error?.message || j.error_description || fallback;
+    } catch { /* 文本错误 */ }
+  }
+  return `${fallback}(${r.status})`;
+}
+
+async function jsonOrThrow(r: Response, fallback: string): Promise<Record<string, unknown>> {
+  const text = await r.text();
+  if (!r.ok) throw new Error(errText(r, text, fallback));
+  if (!text) return {};
+  try { return JSON.parse(text) as Record<string, unknown>; } catch { return {}; }
+}
+
+function sbHeaders(c: CloudConfig, token?: string): Record<string, string> {
+  const h: Record<string, string> = { apikey: c.supabaseKey, 'Content-Type': 'application/json' };
+  if (token) h.Authorization = `Bearer ${token}`;
+  return h;
+}
+
+function sbUrl(c: CloudConfig, path: string): string {
+  return `${c.supabaseUrl.replace(/\/$/, '')}${path}`;
+}
+
+function fbAuthUrl(c: CloudConfig, op: 'signUp' | 'signInWithPassword'): string {
+  return `https://identitytoolkit.googleapis.com/v1/accounts:${op}?key=${encodeURIComponent(c.firebaseApiKey)}`;
+}
+
+function fbFirestoreUrl(c: CloudConfig, path: string): string {
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(c.firebaseProjectId)}/databases/(default)/documents/${path}?key=${encodeURIComponent(c.firebaseApiKey)}`;
+}
+
+function fbFields(p: ProfileStats & { name: string }): Record<string, unknown> {
+  return {
+    displayName: { stringValue: p.name },
+    level: { integerValue: String(Math.floor(p.level)) },
+    totalXp: { integerValue: String(Math.floor(p.totalXp)) },
+    playSeconds: { integerValue: String(Math.floor(p.playSeconds)) },
+    kills: { integerValue: String(Math.floor(p.kills)) },
+    updatedAt: { integerValue: String(Date.now()) },
+  };
+}
+
+async function supabaseAuth(c: CloudConfig, name: string, password: string, register: boolean): Promise<CloudSession> {
+  const email = authEmail(name);
+  if (register) {
+    const r = await fetch(sbUrl(c, '/auth/v1/signup'), {
+      method: 'POST',
+      headers: sbHeaders(c),
+      body: JSON.stringify({ email, password, data: { display_name: name } }),
+    });
+    const j = await jsonOrThrow(r, '注册失败');
+    const token = typeof j.access_token === 'string' ? j.access_token : '';
+    const u = (j.user ?? {}) as Record<string, unknown>;
+    if (!token) throw new Error('注册成功但未获得会话,请关闭 Supabase 邮箱确认后再试');
+    return { provider: 'supabase', accessToken: token, userId: String(u.id ?? ''), name, email };
+  }
+  const r = await fetch(sbUrl(c, '/auth/v1/token?grant_type=password'), {
+    method: 'POST',
+    headers: sbHeaders(c),
+    body: JSON.stringify({ email, password }),
+  });
+  const j = await jsonOrThrow(r, '登录失败');
+  const token = typeof j.access_token === 'string' ? j.access_token : '';
+  const u = (j.user ?? {}) as Record<string, unknown>;
+  if (!token) throw new Error('未获得登录会话');
+  const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
+  return {
+    provider: 'supabase', accessToken: token, userId: String(u.id ?? ''),
+    name: typeof meta.display_name === 'string' ? meta.display_name : name, email,
+  };
+}
+
+async function firebaseAuth(c: CloudConfig, name: string, password: string, register: boolean): Promise<CloudSession> {
+  const email = authEmail(name);
+  const body: Record<string, unknown> = {
+    email, password, returnSecureToken: true,
+  };
+  if (register) body.displayName = name;
+  const r = await fetch(fbAuthUrl(c, register ? 'signUp' : 'signInWithPassword'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const j = await jsonOrThrow(r, register ? '注册失败' : '登录失败');
+  const token = typeof j.idToken === 'string' ? j.idToken : '';
+  const uid = typeof j.localId === 'string' ? j.localId : '';
+  if (!token || !uid) throw new Error('未获得登录会话');
+  return { provider: 'firebase', accessToken: token, userId: uid, name, email };
+}
+
+export async function cloudAuth(
+  c: CloudConfig, name: string, password: string, register: boolean,
+): Promise<CloudSession> {
+  if (!isConfigured(c)) throw new Error('尚未配置云端');
+  const s = c.provider === 'supabase'
+    ? await supabaseAuth(c, name, password, register)
+    : await firebaseAuth(c, name, password, register);
+  saveSession(s);
+  return s;
+}
+
+/** 上传当前战绩;静默失败交由调用方提示,不覆盖本地存档 */
+export async function syncStats(profile: ProfileStats): Promise<void> {
+  const c = loadConfig();
+  const s = loadSession();
+  if (!isConfigured(c) || !s || s.provider !== c.provider) throw new Error('未登录云端账号');
+  if (c.provider === 'supabase') {
+    const r = await fetch(sbUrl(c, '/rest/v1/profiles'), {
+      method: 'POST',
+      headers: { ...sbHeaders(c, s.accessToken), Prefer: 'resolution=merge-duplicates' },
+      body: JSON.stringify({
+        id: s.userId,
+        display_name: s.name,
+        level: Math.floor(profile.level),
+        total_xp: Math.floor(profile.totalXp),
+        play_seconds: Math.floor(profile.playSeconds),
+        kills: Math.floor(profile.kills),
+        updated_at: new Date().toISOString(),
+      }),
+    });
+    await jsonOrThrow(r, '战绩上传失败');
+    return;
+  }
+  if (c.provider === 'firebase') {
+    const r = await fetch(fbFirestoreUrl(c, `profiles/${encodeURIComponent(s.userId)}`), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${s.accessToken}` },
+      body: JSON.stringify({ fields: fbFields({ ...profile, name: s.name }) }),
+    });
+    await jsonOrThrow(r, '战绩上传失败');
+  }
+}
+
+/** 排行榜:按指定字段降序取前 20 名 */
+export async function fetchLeaderboard(sort: BoardSort): Promise<LeaderRow[]> {
+  const c = loadConfig();
+  if (!isConfigured(c)) throw new Error('尚未配置云端');
+  const s = loadSession();
+  const auth = s && s.provider === c.provider ? s.accessToken : '';
+  if (c.provider === 'supabase') {
+    const q = `/rest/v1/profiles?select=display_name,level,total_xp,play_seconds,kills&order=${sort === 'totalXp' ? 'total_xp' : sort === 'playSeconds' ? 'play_seconds' : 'kills'}.desc&limit=20`;
+    const r = await fetch(sbUrl(c, q), { headers: sbHeaders(c, auth || undefined) });
+    const rows = await jsonOrThrow(r, '读取排行榜失败');
+    if (!Array.isArray(rows)) return [];
+    return rows.map((x) => {
+      const o = x as Record<string, unknown>;
+      return {
+        name: String(o.display_name ?? '—'),
+        level: Number(o.level ?? 1),
+        totalXp: Number(o.total_xp ?? 0),
+        playSeconds: Number(o.play_seconds ?? 0),
+        kills: Number(o.kills ?? 0),
+      };
+    });
+  }
+  const order = sort === 'totalXp' ? 'totalXp' : sort === 'playSeconds' ? 'playSeconds' : 'kills';
+  const h: Record<string, string> = {};
+  if (auth) h.Authorization = `Bearer ${auth}`;
+  const r = await fetch(fbFirestoreUrl(c, `profiles?orderBy=${order}%20desc&limit=20`), { headers: h });
+  const j = await jsonOrThrow(r, '读取排行榜失败');
+  const docs = Array.isArray(j.documents) ? j.documents as Record<string, unknown>[] : [];
+  return docs.map((doc) => {
+    const f = (doc.fields ?? {}) as Record<string, Record<string, string>>;
+    return {
+      name: f.displayName?.stringValue ?? '—',
+      level: Number(f.level?.integerValue ?? 1),
+      totalXp: Number(f.totalXp?.integerValue ?? 0),
+      playSeconds: Number(f.playSeconds?.integerValue ?? 0),
+      kills: Number(f.kills?.integerValue ?? 0),
+    };
+  });
+}
+
+export function providerLabel(p: CloudProvider): string {
+  return p === 'supabase' ? 'Supabase' : p === 'firebase' ? 'Firebase' : '—';
+}

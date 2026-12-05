@@ -192,9 +192,13 @@ async function main(): Promise<void> {
     const solo = await cdp.eval(`window.__glorr && window.__glorr.solo === true`);
     allOk = check('运行于单机模式(LocalSim)', solo === true) && allOk;
 
-    // 准备 → 花园
-    await cdp.eval(`document.getElementById('readybtn').click()`);
+    // 先选地图 → 再点准备 → 花园
+    const readyInitiallyDisabled = await cdp.eval(`document.getElementById('readybtn').disabled`);
+    allOk = check('未选地图时准备按钮禁用', readyInitiallyDisabled === true) && allOk;
     await cdp.eval(`document.getElementById('map-garden').click()`);
+    const readyAfterSelect = await cdp.eval(`document.getElementById('readybtn').disabled`);
+    allOk = check('选择地图后准备按钮可用', readyAfterSelect === false) && allOk;
+    await cdp.eval(`document.getElementById('readybtn').click()`);
     allOk = check('进入游戏(HUD 显示)', await waitFor(cdp, `!document.getElementById('hud').classList.contains('hidden')`, 12000)) && allOk;
 
     // 模拟在跑:有自身状态、有怪物实体
@@ -222,6 +226,23 @@ async function main(): Promise<void> {
     allOk = check('副槽格数与主槽一致', !!slotInfo && slotInfo.main === slotInfo.sub && slotInfo.main >= 5 && subEls === slotInfo.main, `${slotInfo?.main}/${slotInfo?.sub} DOM=${subEls}`) && allOk;
     const noDel = await cdp.eval(`document.querySelectorAll('.islot.del').length === 0`);
     allOk = check('无"删除花瓣"格子', noDel === true) && allOk;
+    const noThirdRow = await cdp.eval(`document.getElementById('invrow') === null`);
+    allOk = check('副槽下方多余热键栏已删除', noThirdRow === true) && allOk;
+    const quitBtn = await cdp.eval(`!!document.getElementById('quitbtn')`);
+    allOk = check('图鉴同一行存在退出游戏按钮', quitBtn === true) && allOk;
+    const ghostTop = await cdp.eval(`Number(getComputedStyle(document.getElementById('dragghost')).zIndex) >= 95`);
+    allOk = check('拖拽花瓣幽灵位于背包面板之上', ghostTop === true) && allOk;
+
+    // 击杀必有掉落(原概率 bug:monster rarity 低于花瓣 minRarity 时整轮跳过)
+    const dropBefore = await cdp.eval(`window.__map.dropCount`) as number;
+    const dropKilled = await cdp.eval(`window.__map.killFirstMob()`);
+    const dropAfter = await cdp.eval(`window.__map.dropCount`) as number;
+    allOk = check('击杀怪物必定掉落花瓣', dropKilled === true && dropAfter > dropBefore, `${dropBefore} → ${dropAfter}`) && allOk;
+    const webSafe = await cdp.eval(`window.__map.ownWebDoesNotSlow()`);
+    allOk = check('自己的蛛网不黏自己', webSafe === true) && allOk;
+
+    const cloudStats = await cdp.eval(`window.__map.stats`) as { totalXp: number; playSeconds: number } | null;
+    allOk = check('累计经验与游玩时长已统计', !!cloudStats && typeof cloudStats.totalXp === 'number' && typeof cloudStats.playSeconds === 'number', JSON.stringify(cloudStats)) && allOk;
     // 造一对不同的花瓣做交换:把背包首片装到主槽0,副槽0已有另一片
     const beforePair = slotInfo?.pairs[0] ?? [];
     if (beforePair[0] && beforePair[1] && beforePair[0] !== beforePair[1]) {
@@ -259,6 +280,20 @@ async function main(): Promise<void> {
     allOk = check('设置标签页齐全(5 个)', panels?.tabs === 5, `${panels?.tabs} 个`) && allOk;
     allOk = check('Q/E/R 天赋按钮已删除', panels?.noTalentBar === true) && allOk;
     allOk = check('左下三键为 Z/X/C 背包天赋合成', panels?.abilityKeys?.replace(/[\[\]]/g, '') === 'ZXC' && panels?.abilityVisible === true, panels?.abilityKeys) && allOk;
+
+    // 中英文切换(设置 → 其他 → 语言)
+    const zhTab = await cdp.eval(`document.querySelector('#settingsmodal .stab[data-tab="game"]').textContent`);
+    await cdp.eval(`(() => { const s=document.getElementById('langselect'); s.value='en'; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+    const enTab = await cdp.eval(`document.querySelector('#settingsmodal .stab[data-tab="game"]').textContent`);
+    allOk = check('设置中可切换中英文', zhTab === '游戏' && enTab === 'Game', `${zhTab} → ${enTab}`) && allOk;
+    await cdp.eval(`(() => { const s=document.getElementById('langselect'); s.value='zh'; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+
+    // 云端适配器:未配置时明确提示,不伪造排行榜数据
+    const cloudState = await cdp.eval(`window.__map.cloud`) as { configured: boolean; signedIn: boolean } | null;
+    const cloudStatus = await cdp.eval(`document.getElementById('cloudstatus').textContent`) as string;
+    allOk = check('云端配置状态明确显示', cloudState?.configured === false && cloudStatus.includes('未配置'), cloudStatus) && allOk;
+    const boardTabs = await cdp.eval(`document.querySelectorAll('#boardtabs .btab').length`);
+    allOk = check('排行榜支持经验/时长/击杀三种排序', boardTabs === 3, `${boardTabs} 个标签`) && allOk;
 
     // 面板快捷键: Z 背包 / X 天赋 / C 合成,互斥切换且再按一次关闭
     const key = (k: string) => `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }))`;

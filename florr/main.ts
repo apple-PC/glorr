@@ -15,6 +15,8 @@ import { Renderer } from '@/view/renderer';
 import { Sfx } from '@/view/audio';
 import { MenuBg } from '@/view/menu';
 import { Ui } from '@/ui/ui';
+import { applyI18n, lang, onLangChange, setLang, t } from '@/i18n';
+import { cloudAuth, isConfigured, loadConfig, loadSession, syncStats } from '@/cloud/cloud';
 
 // ---------------------------------------------------------------------------
 // 组装
@@ -62,6 +64,8 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
 const dpr = Math.min(2, window.devicePixelRatio || 1);
 
+applyI18n();
+
 const sim = new LocalSim();          // 唯一模拟核心
 const sfx = new Sfx();
 const particles = new Particles();
@@ -87,14 +91,53 @@ const ui = new Ui(sim, {
     if (sfx.enabled) sfx.ensure();
   },
   onSendChat: () => { /* 单机无聊天对象 */ },
-  // 还原阶段:账号/服务器归零,保留空实现以兼容 UI 接口
-  onLogin: () => {},
-  onRegister: () => {},
+  onLogin: (name, password) => { void authAccount(name, password, false); },
+  onRegister: (name, password) => { void authAccount(name, password, true); },
   onSelectServer: () => {},
-  onTalents: (t) => sim.applyTalents(t),
+  onTalents: (levels) => sim.applyTalents(levels),
+  onSyncStats: () => { void uploadStats(); },
+  onOpenLeaderboard: () => { void ui.openLeaderboard(); },
 });
 
-sim.onMapChange = (_id, name) => ui.toast(`进入 ${name}`);
+sim.onMapChange = (_id, name) => ui.toast(t('map.enter', { name: mapName(_id, name) }));
+
+/** 地图名双语:数据表里的中文名作为 zh,英文 id 首字母大写作为 en */
+function mapName(id: string, fallback: string): string {
+  return lang() === 'en' ? t(`map.${id}`) !== `map.${id}` ? t(`map.${id}`) : fallback : fallback;
+}
+
+/** 云端登录/注册:配置缺失时明确提示,不降级为假云端 */
+async function authAccount(name: string, password: string, register: boolean): Promise<void> {
+  if (!isConfigured()) {
+    ui.accountMsg(t('account.cloudMissing'));
+    return;
+  }
+  try {
+    const s = await cloudAuth(loadConfig(), name, password, register);
+    sim.setName(s.name);
+    ui.setAccountChip(s.name, sim.self?.level ?? 1, sim.self?.kills ?? 0);
+    ui.accountMsg(t(register ? 'account.registerOk' : 'account.loginOk'));
+    ui.refreshCloudStatus();
+    window.setTimeout(() => ui.hideAccount(), 400);
+  } catch (e) {
+    ui.accountMsg(t('account.cloudError', { msg: e instanceof Error ? e.message : String(e) }));
+  }
+}
+
+/** 上传当前经验/时长/击杀到排行榜 */
+async function uploadStats(): Promise<void> {
+  const s = sim.self;
+  if (!s) return;
+  try {
+    await syncStats({
+      level: s.level, totalXp: s.totalXp, playSeconds: s.playSeconds, kills: s.kills,
+    });
+    ui.refreshCloudStatus();
+    ui.toast(t('settings.syncOk'));
+  } catch (e) {
+    ui.toast(t('settings.syncFail', { msg: e instanceof Error ? e.message : String(e) }));
+  }
+}
 
 // ---------------------------------------------------------------------------
 // 会话状态(仅表现层)
@@ -111,6 +154,7 @@ let minimapAcc = 0;
 let listAcc = 0;
 let lastHitSfx = 0;
 let lastSaveAt = 0;
+let cloudSyncAcc = 0;
 
 // ---------------------------------------------------------------------------
 // sim 事件 → 表现
@@ -143,10 +187,10 @@ sim.onYou = (s) => {
 sim.onEv = (k, v) => {
   switch (k) {
     case 'levelup':
-      renderer.addFloat(self.x, self.y, `等级提升 ${v ?? ''}`, '#ffe65d');
+      renderer.addFloat(self.x, self.y, t('level.up', { lv: v ?? '' }), '#ffe65d');
       sfx.play('levelup');
       particles.ring(self.x, self.y, '#ffe65d', 70);
-      ui.toast(`升级到 Lv.${v ?? ''},获得 ${ui.grantTp(v ?? 0)} 天赋点`);
+      ui.toast(t('level.grant', { lv: v ?? 0, tp: ui.grantTp(v ?? 0) }));
       break;
     case 'death':
       sfx.play('death');
@@ -163,8 +207,8 @@ sim.onEv = (k, v) => {
       sfx.play('break');
       break;
     }
-    case 'craft_ok': sfx.play('craft'); ui.toast(`合成成功:${rarityName(v ?? 0)}`); break;
-    case 'craft_fail': sfx.play('craftfail'); ui.toast('合成失败,损失了部分材料'); break;
+    case 'craft_ok': sfx.play('craft'); ui.toast(t('craft.ok', { rarity: rarityName(v ?? 0) })); break;
+    case 'craft_fail': sfx.play('craftfail'); ui.toast(t('craft.fail')); break;
   }
 };
 
@@ -178,11 +222,12 @@ sim.onEntGone = (e) => {
 };
 
 // ---------------------------------------------------------------------------
-// 界面流程(还原阶段:无账号屏,加载直接进主菜单)
+// 界面流程:先选地图 → 再点准备 → 游玩;退出游戏回到地图选择
 // ---------------------------------------------------------------------------
 const readyBtn = document.getElementById('readybtn') as HTMLButtonElement;
 const MAP_IDS = ['garden', 'desert', 'ocean', 'jungle', 'hell'] as const;
-let startMap: (typeof MAP_IDS)[number] = 'garden';
+type MapId = (typeof MAP_IDS)[number];
+let startMap: MapId | null = null;
 
 window.setTimeout(() => {
   ui.hideLoading();
@@ -192,14 +237,37 @@ window.setTimeout(() => {
 
 window.addEventListener('resize', () => { menuBg.resize(); accountBg.resize(); resize(); });
 
+function refreshMenuLabels(): void {
+  readyBtn.textContent = startMap ? t('common.ready') : t('common.readySelect');
+  const hint = document.getElementById('menuselect');
+  if (hint) {
+    hint.textContent = startMap
+      ? t('menu.mapSelected', { map: mapName(startMap, startMap) })
+      : t('menu.selectMap');
+  }
+}
+
+function resetMapSelection(): void {
+  startMap = null;
+  readyBtn.disabled = true;
+  for (const id of MAP_IDS) {
+    document.getElementById(`map-${id}`)?.classList.remove('pulse', 'selected');
+  }
+  refreshMenuLabels();
+}
+
 function enterMenu(): void {
   ui.hideSettings();
+  ui.closeLeaderboard();
   ui.hideAccount();
-  ui.setAccountChip('Flower', sim.self?.level ?? 1, sim.self?.kills ?? 0);
+  const cloud = loadSession();
+  const displayName = cloud?.name || 'Flower';
+  ui.setAccountChip(displayName, sim.self?.level ?? 1, sim.self?.kills ?? 0);
   menuBg.setPetals(START_SHOWCASE);
   menuBg.start();
   accountBg.stop();
   document.getElementById('menuscreen')!.classList.remove('hidden');
+  resetMapSelection();
 }
 
 const START_SHOWCASE: { id: string; rarity: number }[] = [
@@ -211,36 +279,62 @@ const START_SHOWCASE: { id: string; rarity: number }[] = [
 ];
 
 readyBtn.addEventListener('click', () => {
-  readyBtn.disabled = true;
-  readyBtn.textContent = '已就绪 ✓';
-  for (const id of MAP_IDS) document.getElementById(`map-${id}`)?.classList.add('pulse');
+  if (!startMap) {
+    ui.toast(t('common.readySelect'));
+    return;
+  }
+  const id = startMap;
+  sfx.ensure();
+  running = true;
+  ui.hideMenu();
+  menuBg.stop();
+  ui.loadTalents();
+  if (id !== sim.mapId) sim.switchMap(id);
+  void uploadStats();
 });
 
 for (const id of MAP_IDS) {
   document.getElementById(`map-${id}`)?.addEventListener('click', () => {
-    if (!readyBtn.disabled) { ui.toast('先点击「准备就绪」'); return; }
+    if (running) return;
     startMap = id;
     sfx.ensure();
-    running = true;
-    ui.hideMenu();
-    menuBg.stop();
-    ui.loadTalents();
-    if (id !== 'garden') sim.switchMap(id);
+    readyBtn.disabled = false;
+    for (const other of MAP_IDS) {
+      const el = document.getElementById(`map-${other}`);
+      el?.classList.toggle('selected', other === id);
+      el?.classList.toggle('pulse', other === id);
+    }
+    refreshMenuLabels();
   });
+}
+
+document.getElementById('leaderbtn')?.addEventListener('click', () => { void ui.openLeaderboard(); });
+document.getElementById('quitbtn')?.addEventListener('click', quitToMenu);
+
+const langSelect = document.getElementById('langselect') as HTMLSelectElement | null;
+if (langSelect) {
+  langSelect.value = lang();
+  langSelect.addEventListener('change', () => setLang(langSelect.value === 'en' ? 'en' : 'zh'));
+}
+onLangChange(() => refreshMenuLabels());
+
+// 账号页“排行榜”按钮通过 ?board=1 打开游戏页排行榜
+if (new URLSearchParams(location.search).has('board')) {
+  window.setTimeout(() => { void ui.openLeaderboard(); }, 700);
 }
 
 /** 玩家所在刷怪区名:花园四角房间为神话长廊,其余按环形分区;非花园按半径分区 */
 function zoneNameAt(x: number, y: number): string {
   const map = mapData(sim.mapId);
   if (map.id === 'garden' && Math.abs(x) > 1500 && Math.abs(y) > 1500) {
-    return map.zones.find((z) => z.id === 'myth')?.name ?? map.name;
+    return map.zones.find((z) => z.id === 'myth')?.name ?? mapName(map.id, map.name);
   }
   const d = Math.hypot(x, y);
   for (const z of map.zones) {
     if (z.id === 'myth') continue;
     if (d >= z.r0 && d < z.r1) return z.name;
   }
-  return map.name;
+  return mapName(map.id, map.name);
 }
 
 /** 原版没有暂停系统:ESC 打开设置窗,世界照常运行,只是玩家不再收到移动输入(花朵停下) */
@@ -248,14 +342,16 @@ function settingsOpen(): boolean {
   return !document.getElementById('settingsmodal')!.classList.contains('hidden');
 }
 function quitToMenu(): void {
+  if (!running && document.getElementById('hud')!.classList.contains('hidden')) return;
   running = false;
+  void uploadStats(); // 退出前把经验/时长写入云端排行榜
   document.getElementById('hud')!.classList.add('hidden');
+  ui.hideDeath();
   ui.hideSettings();
-  sim.switchMap('garden'); // 重开时回到花园出生点(switchMap 会重建实体)
-  readyBtn.disabled = false;
-  readyBtn.textContent = 'Ready ▶';
-  for (const id of MAP_IDS) document.getElementById(`map-${id}`)?.classList.remove('pulse');
-  enterMenu();
+  ui.closeAllPanels();
+  sim.send({ t: 'in', x: 0, y: 0, expand: 0 });
+  enterMenu(); // 回到地图选择,不预选地图
+  ui.toast(t('menu.quitToast'));
 }
 
 /** 姿态:右键/Shift 收拢防御(-1),左键/空格 张开攻击(+1),否则常态 */
@@ -306,6 +402,13 @@ function frame(): void {
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
   if (!running) return;
+
+  // 云端战绩每 60 秒同步一次;不阻塞模拟,失败只提示
+  cloudSyncAcc += dt;
+  if (cloudSyncAcc >= 60) {
+    cloudSyncAcc = 0;
+    void uploadStats();
+  }
 
   // 世界永远运行:原版没有暂停,ESC 只是设置窗
   sim.tick(dt);
@@ -368,7 +471,7 @@ function frame(): void {
     ui.drawMinimapFrame(sim.mapId);
     ui.setStats(visitStats.online, visitStats.visits);
     const hpEl = document.getElementById('hptext');
-    if (hpEl && s && s.maxHp > 0) hpEl.textContent = `血量:${((s.hp / s.maxHp) * 100).toFixed(2)}%`;
+    if (hpEl && s && s.maxHp > 0) hpEl.textContent = `${t('hud.hp')}${((s.hp / s.maxHp) * 100).toFixed(2)}%`;
     // 右下延迟面板显示等效 RTT(含轻微抖动),与注入的输入延迟一致
     ui.setLatency(sim.lastLatencyMs);
     ui.setZoneText(zoneNameAt(self.x, self.y));
@@ -444,6 +547,40 @@ g.__map = {
   },
   swapSlot: (i: number) => sim.send({ t: 'swapSlot', slot: i }),
   get visitStats() { return { online: visitStats.online, visits: visitStats.visits }; },
+  get language() { return lang(); },
+  get cloud() {
+    return { configured: isConfigured(), signedIn: !!loadSession() };
+  },
+  get stats() {
+    const s = sim.self;
+    return s ? { level: s.level, totalXp: s.totalXp, playSeconds: s.playSeconds, kills: s.kills } : null;
+  },
+  quit: quitToMenu,
+  /** 自检钩子:验证击杀必有掉落、自己的蛛网不减速自己 */
+  get dropCount() { return (sim as unknown as { drops: Map<number, unknown> }).drops.size; },
+  killFirstMob(): boolean {
+    const core = sim as unknown as {
+      mobs: Map<number, unknown>;
+      killMob(m: unknown): void;
+    };
+    const first = core.mobs.values().next().value;
+    if (!first) return false;
+    core.killMob(first);
+    return true;
+  },
+  ownWebDoesNotSlow(): boolean {
+    const core = sim as unknown as {
+      x: number; y: number; time: number; slowUntil: number;
+      webs: Map<number, unknown>;
+      updateWebs(): void;
+    };
+    const before = core.slowUntil;
+    core.webs.set(-1, { id: -1, x: core.x, y: core.y, r: 70, until: core.time + 3, fromPlayer: true });
+    core.updateWebs();
+    const after = core.slowUntil;
+    core.webs.delete(-1);
+    return after === before;
+  },
   maps: MAPS.map((m) => ({ id: m.id, name: m.name, half: m.half, portals: m.portals.length, zones: m.zones.length })),
   switchMap: (id: string) => sim.switchMap(id),
   get pointerAng() { return self.pointerAng; },

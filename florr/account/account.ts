@@ -2,6 +2,8 @@
 // 账号与存档默认保存在本机 localStorage;登录后可用自己的 GitHub Token 把存档同步到仓库。
 import { RARITY_COLORS, START_KIT, rarityName } from '@/data/rules';
 import { getPetal } from '@/data/petals';
+import { applyI18n, lang, t } from '@/i18n';
+import { cloudAuth, clearSession, isConfigured, loadConfig, loadSession, saveConfig, type CloudConfig, type CloudProvider } from '@/cloud/cloud';
 
 const USERS_KEY = 'glorr.users';
 const CUR_KEY = 'glorr.currentAccount';
@@ -25,6 +27,8 @@ interface UserRecord extends SavedChar {
 }
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+applyI18n();
 
 // ---------- 存储 ----------
 
@@ -113,8 +117,9 @@ function renderProfile(): void {
   }
   const char = readSave() ?? u;
   showProfile();
-  $('pname').textContent = u.name;
-  $('pmeta').textContent = `等级 ${char.level} · 经验 ${char.xp} · 击杀 ${char.kills}`;
+  const cloud = loadSession();
+  $('pname').textContent = cloud?.name || u.name;
+  $('pmeta').textContent = `${t('common.level')} ${char.level} · ${t('common.xp')} ${char.xp} · ${t('common.kills')} ${char.kills}`;
   $('gh-token').setAttribute('value', '');
   ($('gh-token') as HTMLInputElement).value = localStorage.getItem(TOKEN_KEY) || '';
   ($('gh-repo') as HTMLInputElement).value = localStorage.getItem(REPO_KEY) || DEFAULT_REPO;
@@ -134,7 +139,7 @@ function renderProfile(): void {
     counts.set(k, (counts.get(k) ?? 0) + 1);
   }
   if (counts.size === 0) {
-    inv.innerHTML = '<span class="empty">背包空空如也</span>';
+    inv.innerHTML = `<span class="empty">${t('craft.empty')}</span>`;
     return;
   }
   const entries = [...counts.entries()].sort((a, b) => {
@@ -162,69 +167,86 @@ function setMode(next: 'login' | 'register'): void {
   mode = next;
   $('tab-login').classList.toggle('active', next === 'login');
   $('tab-register').classList.toggle('active', next === 'register');
-  ($('acc-go') as HTMLButtonElement).textContent = next === 'login' ? '登录' : '注册并进入';
-  ($('acc-pass') as HTMLInputElement).placeholder = next === 'login' ? '密码(至少 4 位)' : '设置密码(至少 4 位)';
+  ($('acc-go') as HTMLButtonElement).textContent = next === 'login' ? t('account.login') : t('account.registerGo');
+  ($('acc-pass') as HTMLInputElement).placeholder = next === 'login' ? t('account.password') : t('account.passwordSet');
   setMsg('acc-msg', '');
+}
+
+async function makeUser(name: string, pw: string): Promise<UserRecord> {
+  const salt = randSalt();
+  return {
+    name, salt, hash: await hashPw(salt, pw),
+    level: 1, xp: 0, kills: 0,
+    inv: START_KIT.map((id) => ({ id, rarity: 0 })),
+    slotsList: [], createdAt: Date.now(),
+  };
 }
 
 async function submit(): Promise<void> {
   const name = ($('acc-name') as HTMLInputElement).value.trim();
   const pw = ($('acc-pass') as HTMLInputElement).value;
   if (name.length < 2 || name.length > 12) {
-    setMsg('acc-msg', '名称需 2-12 个字符', 'err');
+    setMsg('acc-msg', t('account.nameRule'), 'err');
     return;
   }
   if (/[^\w\u4e00-\u9fa5-]/.test(name)) {
-    setMsg('acc-msg', '名称只能包含中文、字母、数字、下划线或短横线', 'err');
+    setMsg('acc-msg', t('account.nameChars'), 'err');
     return;
   }
   if (pw.length < 4) {
-    setMsg('acc-msg', '密码至少 4 位', 'err');
+    setMsg('acc-msg', t('account.pwRule'), 'err');
     return;
   }
   const users = loadUsers();
+  const cfg = loadConfig();
 
+  // 云端优先:配置存在时用 Supabase/Firebase 认证,本地档案仅作离线缓存
+  if (isConfigured(cfg)) {
+    try {
+      await cloudAuth(cfg, name, pw, mode === 'register');
+      if (!users[name]) {
+        users[name] = await makeUser(name, pw);
+        saveUsers(users);
+      }
+      localStorage.setItem(CUR_KEY, name);
+      writeSave(users[name]);
+      setMsg('acc-msg', t(mode === 'register' ? 'account.registerOk' : 'account.loginOk'), 'ok');
+      window.setTimeout(() => renderProfile(), 350);
+    } catch (e) {
+      setMsg('acc-msg', t('account.cloudError', { msg: e instanceof Error ? e.message : String(e) }), 'err');
+    }
+    return;
+  }
+
+  // 未配置云端:保留本机账号(界面明确提示)
   if (mode === 'register') {
     if (users[name]) {
-      setMsg('acc-msg', '该名称已被注册', 'err');
+      setMsg('acc-msg', t('account.taken'), 'err');
       return;
     }
-    const salt = randSalt();
-    const hash = await hashPw(salt, pw);
-    const user: UserRecord = {
-      name,
-      salt,
-      hash,
-      level: 1,
-      xp: 0,
-      kills: 0,
-      inv: START_KIT.map((id) => ({ id, rarity: 0 })),
-      slotsList: [],
-      createdAt: Date.now(),
-    };
+    const user = await makeUser(name, pw);
     users[name] = user;
     saveUsers(users);
     localStorage.setItem(CUR_KEY, name);
     writeSave(user);
-    setMsg('acc-msg', '注册成功,正在进入…', 'ok');
+    setMsg('acc-msg', t('account.registerOk'), 'ok');
     window.setTimeout(() => renderProfile(), 350);
     return;
   }
 
-  // 登录
   const user = users[name];
   if (!user) {
-    setMsg('acc-msg', '账号不存在,请先注册', 'err');
+    setMsg('acc-msg', t('account.noUser'), 'err');
     return;
   }
   const hash = await hashPw(user.salt, pw);
   if (hash !== user.hash) {
-    setMsg('acc-msg', '密码错误', 'err');
+    setMsg('acc-msg', t('account.badPw'), 'err');
     return;
   }
   localStorage.setItem(CUR_KEY, name);
   writeSave(user);
-  setMsg('acc-msg', '登录成功,正在进入…', 'ok');
+  setMsg('acc-msg', t('account.loginOk'), 'ok');
   window.setTimeout(() => renderProfile(), 300);
 }
 
@@ -248,6 +270,7 @@ function persistCurrent(): void {
 
 function logout(): void {
   persistCurrent();
+  clearSession();
   localStorage.removeItem(CUR_KEY);
   setMsg('acc-msg', '');
   showAuth();
@@ -314,9 +337,50 @@ function withBusy(btn: HTMLButtonElement, busy: boolean, label: string): void {
   btn.textContent = busy ? '请稍候…' : label;
 }
 
+// ---------- 云端配置 ----------
+
+function bindCloudConfig(): void {
+  const provider = $('acc-cloud-provider') as HTMLSelectElement;
+  const cfg = loadConfig();
+  provider.value = cfg.provider;
+  ($('acc-cloud-url') as HTMLInputElement).value = cfg.supabaseUrl;
+  ($('acc-cloud-key') as HTMLInputElement).value = cfg.supabaseKey;
+  ($('acc-cloud-api') as HTMLInputElement).value = cfg.firebaseApiKey;
+  ($('acc-cloud-project') as HTMLInputElement).value = cfg.firebaseProjectId;
+  ($('acc-cloud-app') as HTMLInputElement).value = cfg.firebaseAppId;
+  const hint = $('acc-cloud-hint');
+  hint.textContent = isConfigured(cfg) ? t('account.cloudReady') : t('account.cloudMissing');
+  const ids: Record<string, string[]> = {
+    supabase: ['acc-cloud-url', 'acc-cloud-key'],
+    firebase: ['acc-cloud-api', 'acc-cloud-project', 'acc-cloud-app'],
+  };
+  const toggle = () => {
+    for (const [key, list] of Object.entries(ids)) {
+      for (const id of list) $(id).classList.toggle('hidden', provider.value !== key);
+    }
+  };
+  provider.addEventListener('change', toggle);
+  toggle();
+  $('acc-cloud-save').addEventListener('click', () => {
+    const next: CloudConfig = {
+      provider: provider.value as CloudProvider,
+      supabaseUrl: ($('acc-cloud-url') as HTMLInputElement).value.trim(),
+      supabaseKey: ($('acc-cloud-key') as HTMLInputElement).value.trim(),
+      firebaseApiKey: ($('acc-cloud-api') as HTMLInputElement).value.trim(),
+      firebaseProjectId: ($('acc-cloud-project') as HTMLInputElement).value.trim(),
+      firebaseAppId: ($('acc-cloud-app') as HTMLInputElement).value.trim(),
+    };
+    saveConfig(next);
+    hint.textContent = isConfigured(next) ? t('account.cloudReady') : t('account.cloudMissing');
+    setMsg('acc-cloud-msg', t('common.saved'), 'ok');
+  });
+}
+
 // ---------- 绑定 ----------
 
 function bind(): void {
+  bindCloudConfig();
+  $('acc-board').addEventListener('click', () => { location.href = '../?board=1'; });
   $('tab-login').addEventListener('click', () => setMode('login'));
   $('tab-register').addEventListener('click', () => setMode('register'));
   $('acc-go').addEventListener('click', () => void submit());
@@ -332,16 +396,16 @@ function bind(): void {
     const token = ($('gh-token') as HTMLInputElement).value.trim();
     const repo = ($('gh-repo') as HTMLInputElement).value.trim() || DEFAULT_REPO;
     const name = getCurrent();
-    if (!token) return setMsg('gh-msg', '请先填写 GitHub Token', 'err');
-    if (!name) return setMsg('gh-msg', '请先登录账号', 'err');
+    if (!token) return setMsg('gh-msg', lang() === 'en' ? 'Enter a GitHub Token first' : '请先填写 GitHub Token', 'err');
+    if (!name) return setMsg('gh-msg', lang() === 'en' ? 'Sign in first' : '请先登录账号', 'err');
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(REPO_KEY, repo);
     const char = readSave() ?? loadUsers()[name];
-    withBusy(btn, true, '上传存档到 GitHub');
+    withBusy(btn, true, t('account.upload'));
     void ghPush(token, repo, `glorr-saves/${name}.json`, { name, ...char, updatedAt: Date.now() })
-      .then(() => setMsg('gh-msg', '已上传 ✓', 'ok'))
+      .then(() => setMsg('gh-msg', t('common.saved') + ' ✓', 'ok'))
       .catch((e: unknown) => setMsg('gh-msg', e instanceof Error ? e.message : String(e), 'err'))
-      .finally(() => withBusy(btn, false, '上传存档到 GitHub'));
+      .finally(() => withBusy(btn, false, t('account.upload')));
   });
 
   $('gh-pull').addEventListener('click', () => {
@@ -349,11 +413,11 @@ function bind(): void {
     const token = ($('gh-token') as HTMLInputElement).value.trim();
     const repo = ($('gh-repo') as HTMLInputElement).value.trim() || DEFAULT_REPO;
     const name = getCurrent();
-    if (!token) return setMsg('gh-msg', '请先填写 GitHub Token', 'err');
-    if (!name) return setMsg('gh-msg', '请先登录账号', 'err');
+    if (!token) return setMsg('gh-msg', lang() === 'en' ? 'Enter a GitHub Token first' : '请先填写 GitHub Token', 'err');
+    if (!name) return setMsg('gh-msg', lang() === 'en' ? 'Sign in first' : '请先登录账号', 'err');
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(REPO_KEY, repo);
-    withBusy(btn, true, '从 GitHub 拉取');
+    withBusy(btn, true, t('account.download'));
     void ghPull(token, repo, `glorr-saves/${name}.json`)
       .then((remote) => {
         const users = loadUsers();
@@ -368,10 +432,10 @@ function bind(): void {
           writeSave(u);
         }
         renderProfile();
-        setMsg('gh-msg', '已拉取并覆盖本机存档 ✓', 'ok');
+        setMsg('gh-msg', t('account.pulled'), 'ok');
       })
       .catch((e: unknown) => setMsg('gh-msg', e instanceof Error ? e.message : String(e), 'err'))
-      .finally(() => withBusy(btn, false, '从 GitHub 拉取'));
+      .finally(() => withBusy(btn, false, t('account.download')));
   });
 
   $('tab-login').classList.add('active');

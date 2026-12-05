@@ -43,6 +43,10 @@ export interface SelfState {
   dead: boolean;
   kills: number;
   invuln: number;
+  /** 累计经验(用于云端排行榜,不随升级清零) */
+  totalXp: number;
+  /** 累计游玩秒数(用于云端排行榜) */
+  playSeconds: number;
 }
 
 export type EvKind = 'levelup' | 'death' | 'respawn' | 'craft_ok' | 'craft_fail' | 'pickup' | 'break';

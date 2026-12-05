@@ -561,7 +561,7 @@ html, body {
 /* ============ 拖拽幽灵 ============ */
 #dragghost {
   position: fixed;
-  z-index: 90;
+  z-index: 200;
   pointer-events: none;
   filter: drop-shadow(0 6px 12px rgba(0,0,0,0.4));
   transform: translate(-50%, -50%) scale(1.15);
@@ -1572,3 +1572,25 @@ html,body{
   padding:7px 12px;border:2px solid var(--o-ink);border-radius:4px 4px 0 0;text-shadow:0 1px 0 #000;
 }
 #pausescreen .modalbox button{display:block;width:100%;margin:6px 0;}
+
+/* ---- 选择地图 → 准备;排行榜与云端配置 ---- */
+#menuselect{font-size:11px;color:rgba(255,255,255,.86);text-shadow:0 1px 2px #000;}
+#menubuttons{display:flex;gap:8px;align-items:center;justify-content:center;}
+.mapbtn.selected{outline:3px solid #fff;outline-offset:2px;filter:brightness(1.2);}
+#cloudstatus{max-width:100%;word-break:break-word;color:#2f5f35;}
+#cloudstatus.off{color:#a34040;}
+#settingsmodal .crow[data-tab="data"]{display:flex;gap:6px;flex-wrap:wrap;}
+#boardtabs{display:flex;gap:6px;margin-bottom:8px;}
+.btab{
+  border:2px solid var(--ink,#20241f);border-radius:5px;background:#e6e9e5;
+  color:#273027;font-family:inherit;font-size:11px;font-weight:800;padding:4px 9px;cursor:pointer;
+}
+.btab.active{background:#62c96e;color:#102a14;}
+#boardhead,#boardlist .brow{
+  display:grid;grid-template-columns:34px 1fr 58px 100px;gap:6px;align-items:center;
+}
+#boardhead{font-size:10px;opacity:.75;padding:0 4px 4px;border-bottom:1px solid rgba(255,255,255,.25);}
+#boardlist .brow{padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.12);font-size:12px;}
+#boardlist .brow:first-child{background:rgba(255,230,93,.18);}
+#boardlist .brow .bv{text-align:right;font-weight:900;}
+

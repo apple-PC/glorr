@@ -8,6 +8,11 @@ import { drawFlower, drawMob, drawPetalIcon, drawTalentBadge } from '@/view/spri
 import { drawMinimap } from '@/view/minimap';
 import { rotationSpeed } from '@/data/petals';
 import { TAU } from '@/sim/math';
+import { applyI18n, lang, localizedName, onLangChange, t } from '@/i18n';
+import {
+  fetchLeaderboard, isConfigured, loadConfig, loadSession, providerLabel, saveConfig,
+  syncStats, type BoardSort, type CloudConfig, type CloudProvider,
+} from '@/cloud/cloud';
 
 export interface UiCallbacks {
   onEquip(uid: number, slot: number, row?: 'main' | 'sub'): void;
@@ -23,6 +28,8 @@ export interface UiCallbacks {
   onRegister(name: string, password: string): void;
   onSelectServer(id: string): void;
   onTalents(levels: Record<string, number>): void;
+  onSyncStats(): void;
+  onOpenLeaderboard(): void;
 }
 
 /** 天赋定义(消耗 TP 永久强化) */
@@ -48,6 +55,12 @@ interface InvEntry {
   uids: number[];
 }
 
+/** 花瓣双语名:数据表已有 en 字段,这里只做按语言取值 */
+function petalName(id: string): string {
+  const def = getPetal(id);
+  return localizedName(def.name, def.en);
+}
+
 export class Ui {
   private self: SelfState | null = null;
   private invEntries: InvEntry[] = [];
@@ -65,7 +78,6 @@ export class Ui {
   private hud = document.getElementById('hud')!;
   private equipRow = document.getElementById('equiprow')!;
   private subRow = document.getElementById('subrow')!;
-  private invRow = document.getElementById('invrow')!;
   private slotEls: HTMLDivElement[] = [];
   private slotCanvases: HTMLCanvasElement[] = [];
   private subEls: HTMLDivElement[] = [];
@@ -95,6 +107,9 @@ export class Ui {
     this.bindDrag();
     this.bindCraft();
     this.bindChat();
+    this.bindCloud();
+    this.bindLeaderboard();
+    onLangChange(() => this.refreshI18n());
   }
 
   // ---------- 构建装备槽 ----------
@@ -200,6 +215,120 @@ export class Ui {
     });
   }
 
+  // ---------- 云端账户 / 排行榜 ----------
+
+  private bindCloud(): void {
+    const provider = document.getElementById('cloudprovider') as HTMLSelectElement | null;
+    if (!provider) return;
+    const c = loadConfig();
+    const val = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value ?? '';
+    provider.value = c.provider;
+    (document.getElementById('cloudurl') as HTMLInputElement).value = c.supabaseUrl;
+    (document.getElementById('cloudkey') as HTMLInputElement).value = c.supabaseKey;
+    (document.getElementById('cloudapi') as HTMLInputElement).value = c.firebaseApiKey;
+    (document.getElementById('cloudproject') as HTMLInputElement).value = c.firebaseProjectId;
+    (document.getElementById('cloudapp') as HTMLInputElement).value = c.firebaseAppId;
+    const toggle = () => {
+      document.querySelectorAll<HTMLElement>('[data-cloud]').forEach((el) => {
+        el.classList.toggle('hidden', el.dataset.cloud !== provider.value);
+      });
+    };
+    provider.addEventListener('change', toggle);
+    toggle();
+    document.getElementById('cloudsave')?.addEventListener('click', () => {
+      const cfg: CloudConfig = {
+        provider: provider.value as CloudProvider,
+        supabaseUrl: val('cloudurl').trim(),
+        supabaseKey: val('cloudkey').trim(),
+        firebaseApiKey: val('cloudapi').trim(),
+        firebaseProjectId: val('cloudproject').trim(),
+        firebaseAppId: val('cloudapp').trim(),
+      };
+      saveConfig(cfg);
+      this.refreshCloudStatus();
+      this.toast(t('common.saved'));
+    });
+    document.getElementById('syncstats')?.addEventListener('click', () => this.cb.onSyncStats());
+    document.getElementById('boardbtnsettings')?.addEventListener('click', () => this.cb.onOpenLeaderboard());
+    this.refreshCloudStatus();
+  }
+
+  refreshCloudStatus(): void {
+    const el = document.getElementById('cloudstatus');
+    if (!el) return;
+    const c = loadConfig();
+    const s = loadSession();
+    if (!isConfigured(c)) {
+      el.textContent = t('settings.cloudOff');
+      el.classList.add('off');
+      return;
+    }
+    el.classList.remove('off');
+    el.textContent = `${t('settings.cloudOn', { provider: providerLabel(c.provider) })} · ${
+      s && s.provider === c.provider ? t('settings.cloudSigned', { name: s.name }) : t('settings.cloudLogin')
+    }`;
+  }
+
+  private boardSort: BoardSort = 'totalXp';
+  private leaderModal = document.getElementById('leaderboardmodal')!;
+
+  private bindLeaderboard(): void {
+    document.querySelectorAll<HTMLElement>('#boardtabs .btab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        this.boardSort = tab.dataset.sort as BoardSort;
+        document.querySelectorAll('#boardtabs .btab').forEach((b) => b.classList.remove('active'));
+        tab.classList.add('active');
+        void this.loadLeaderboard();
+      });
+    });
+  }
+
+  async openLeaderboard(): Promise<void> {
+    this.leaderModal.classList.remove('hidden');
+    await this.loadLeaderboard();
+  }
+
+  closeLeaderboard(): void {
+    this.leaderModal.classList.add('hidden');
+  }
+
+  private async loadLeaderboard(): Promise<void> {
+    const list = document.getElementById('boardlist');
+    const msg = document.getElementById('boardmsg');
+    if (!list || !msg) return;
+    list.innerHTML = '';
+    if (!isConfigured()) {
+      msg.textContent = t('board.off');
+      return;
+    }
+    msg.textContent = t('common.loading') + '…';
+    try {
+      const rows = await fetchLeaderboard(this.boardSort);
+      msg.textContent = rows.length ? '' : t('board.empty');
+      for (const [i, r] of rows.entries()) {
+        const row = document.createElement('div');
+        row.className = 'brow';
+        const value = this.boardSort === 'playSeconds'
+          ? t('board.time', { h: Math.floor(r.playSeconds / 3600), m: Math.floor((r.playSeconds % 3600) / 60) })
+          : String(this.boardSort === 'kills' ? r.kills : Math.floor(r.totalXp));
+        row.innerHTML = `<span>${i + 1}</span><span></span><span>${r.level}</span><span class="bv"></span>`;
+        (row.children[1] as HTMLElement).textContent = r.name;
+        (row.children[3] as HTMLElement).textContent = value;
+        list.appendChild(row);
+      }
+    } catch (e) {
+      msg.textContent = t('board.fail', { msg: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  /** 语言切换后刷新动态文案(静态节点由 applyI18n 处理) */
+  refreshI18n(): void {
+    applyI18n();
+    this.refreshCloudStatus();
+    if (this.self) this.setSelf(this.self);
+    if (!document.getElementById('boardlist')?.children.length) void this.loadLeaderboard();
+  }
+
   setSoundLabel(on: boolean): void {
     this.soundBtn.classList.toggle('off', !on);
     this.menuSoundBtn.classList.toggle('off', !on);
@@ -232,9 +361,9 @@ export class Ui {
       this.accMode = mode;
       tabLogin.classList.toggle('active', mode === 'login');
       tabRegister.classList.toggle('active', mode === 'register');
-      this.accGo.textContent = mode === 'login' ? '登录' : '注册并进入';
+      this.accGo.textContent = mode === 'login' ? t('account.login') : t('account.registerGo');
       this.accMsg.textContent = '';
-      this.accPass.placeholder = mode === 'login' ? '密码(至少 4 位)' : '设置密码(至少 4 位)';
+      this.accPass.placeholder = mode === 'login' ? t('account.password') : t('account.passwordSet');
     };
     tabLogin.addEventListener('click', () => setMode('login'));
     tabRegister.addEventListener('click', () => setMode('register'));
@@ -279,7 +408,7 @@ export class Ui {
 
   setAccountChip(name: string, level: number, kills: number): void {
     document.getElementById('chipname')!.textContent = name;
-    document.getElementById('chiplevel')!.textContent = `等级 ${level} · 击杀 ${kills}`;
+    document.getElementById('chiplevel')!.textContent = t('hud.chip', { level, kills });
     document.getElementById('accountchip')!.classList.remove('hidden');
     const cv = document.getElementById('accavatar') as HTMLCanvasElement;
     const c = cv.getContext('2d')!;
@@ -316,10 +445,10 @@ export class Ui {
       const probe = this.serverProbes.get(server.id);
       const statusHtml =
         probe?.status === 'online'
-          ? `<span class="sstatus online">在线 ${probe.ms ?? '?'} 毫秒</span>`
+          ? `<span class="sstatus online">${t('settings.online', { ms: probe.ms ?? '?' })}</span>`
           : probe?.status === 'offline'
-            ? `<span class="sstatus offline">离线</span>`
-            : `<span class="sstatus">检测中…</span>`;
+            ? `<span class="sstatus offline">${t('settings.offline')}</span>`
+            : `<span class="sstatus">${t('settings.testing')}</span>`;
       row.innerHTML = `<span class="sname">${server.name}</span><span class="snote">${server.note}</span>${statusHtml}`;
       row.addEventListener('click', () => {
         if (server.id === this.selectedServer) return;
@@ -367,6 +496,8 @@ export class Ui {
   // ---------- 拖拽(背包 ⇄ 主槽/副槽;拖到槽外进背包;单击主副同位置交换) ----------
 
   private bindDrag(): void {
+    // 拖拽幽灵固定挂在 body 且 z-index 最高,背包面板打开时也能看见拿出的花瓣
+    this.ghost.style.zIndex = '200';
     window.addEventListener('pointermove', (e) => {
       if (!this.drag) return;
       this.drag.moved = true;
@@ -412,25 +543,6 @@ export class Ui {
     // 副槽按下
     this.subRow.addEventListener('pointerdown', (e) => this.slotPointerDown(e, 'sub'));
 
-    // 背包热键栏:按下开始拖动 / 点击装备
-    this.invRow.addEventListener('pointerdown', (e) => {
-      const el = (e.target as HTMLElement).closest('.islot') as HTMLElement | null;
-      if (!el || el.classList.contains('del')) return;
-      const idx = Number(el.dataset.idx);
-      const entry = this.invEntries[idx];
-      if (!entry || entry.uids.length === 0) return;
-      e.preventDefault();
-      this.drag = { uid: entry.uids[0], slot: -1, sub: -1, moved: false };
-      this.ghost.classList.remove('hidden');
-      this.moveGhost(e.clientX, e.clientY);
-    });
-
-    this.invRow.addEventListener('pointerup', (e) => {
-      const el = (e.target as HTMLElement).closest('.islot') as HTMLElement | null;
-      if (!el || !this.drag || this.drag.moved) return;
-      const idx = Number(el.dataset.idx);
-      if (this.drag.uid >= 0 && this.invEntries[idx]) this.equipEntry(idx);
-    });
   }
 
   private slotPointerDown(e: PointerEvent, row: 'main' | 'sub'): void {
@@ -513,16 +625,15 @@ export class Ui {
     const keys = [...counts.keys()].sort();
     for (const key of keys) {
       const [id, rarity] = key.split(':');
-      const def = getPetal(id);
       const opt = document.createElement('option');
       opt.value = key;
-      opt.textContent = `${def.name}·${rarityName(Number(rarity))} ×${counts.get(key)}`;
+      opt.textContent = `${petalName(id)}·${rarityName(Number(rarity))} ×${counts.get(key)}`;
       this.craftSelect.appendChild(opt);
     }
     if (keys.includes(prev)) this.craftSelect.value = prev;
     else if (!keys.length) {
       const opt = document.createElement('option');
-      opt.textContent = '背包空空如也';
+      opt.textContent = t('craft.empty');
       this.craftSelect.appendChild(opt);
     }
     // 下方卡片网格:点击即选中对应花瓣(对齐实机合成面板)
@@ -540,12 +651,12 @@ export class Ui {
         cv.height = 28;
         drawPetalIcon(cv.getContext('2d')!, id, 14, 14, 11, rarity);
         const nm = document.createElement('span');
-        nm.textContent = getPetal(id).name;
+        nm.textContent = petalName(id);
         const n = document.createElement('span');
         n.className = 'n';
         n.textContent = String(counts.get(key));
         cell.append(cv, nm, n);
-        cell.title = `${getPetal(id).name}·${rarityName(rarity)} ×${counts.get(key)}`;
+        cell.title = `${petalName(id)}·${rarityName(rarity)} ×${counts.get(key)}`;
         cell.addEventListener('click', () => {
           this.craftSelect.value = key;
           this.refreshCraftInfo();
@@ -562,7 +673,7 @@ export class Ui {
     const c = this.craftPreview.getContext('2d')!;
     c.clearRect(0, 0, this.craftPreview.width, this.craftPreview.height);
     if (!val || !val.includes(':')) {
-      this.craftInfo.textContent = '先收集 5 片相同花瓣';
+      this.craftInfo.textContent = t('craft.need');
       this.craftGo.disabled = true;
       // 空状态也画出 5 个合成槽,对齐实机面板
       for (let i = 0; i < CRAFT_INPUT; i++) {
@@ -581,10 +692,10 @@ export class Ui {
     const def = getPetal(id);
     const count = this.self.inv.filter((it) => it.id === id && it.rarity === rarity).length;
     const chance = rarity >= ETERNAL ? 0 : (CRAFT_SUCCESS[rarity] ?? 0);
-    const target = rarity + 1 <= ETERNAL ? rarityName(rarity + 1) : '不可合成';
+    const target = rarity + 1 <= ETERNAL ? rarityName(rarity + 1) : t('craft.cannot');
     this.craftInfo.innerHTML =
-      `${def.name}·${rarityName(rarity)}:拥有 <b>${count}</b>/${CRAFT_INPUT} → ${target}<br />` +
-      `成功率 <b>${(chance * 100).toFixed(chance < 0.01 ? 2 : 0)}%</b> · ${def.desc}`;
+      `${t('craft.info', { name: petalName(id), rarity: rarityName(rarity), have: count, need: CRAFT_INPUT, target })}<br />` +
+      `${t('craft.chance')} <b>${(chance * 100).toFixed(chance < 0.01 ? 2 : 0)}%</b> · ${def.desc}`;
     for (let i = 0; i < CRAFT_INPUT; i++) {
       const cx = 27 + i * 49;
       const filled = i < count;
@@ -670,8 +781,10 @@ export class Ui {
             // 底色与品质一致:用稀有度主色,不统一青色
             const col = RARITY_COLORS[s.rarity] ?? '#8a8f95';
             el.style.background = col;
-            label.textContent = getPetal(s.id).name;
-            el.title = `${getPetal(s.id).name} · ${rarityName(s.rarity)}(${Math.round(s.hpPct * 100)}% 耐久) · 单击与另一栏同位置交换`;
+            label.textContent = petalName(s.id);
+            el.title = `${petalName(s.id)} · ${rarityName(s.rarity)}(${Math.round(s.hpPct * 100)}% ${
+              lang() === 'en' ? 'durability' : '耐久'
+            }) · ${lang() === 'en' ? 'Click to swap with the other row' : '单击与另一栏同位置交换'}`;
             if (prev[i] !== curr[i] && !el.classList.contains('pop')) {
               el.classList.remove('pop');
               void el.offsetWidth;
@@ -700,24 +813,24 @@ export class Ui {
     this.slotSig = sig;
     this.subSig = subSig;
 
-    // 背包热键栏(按 花瓣+稀有度 聚合)
+    // 背包索引(按 花瓣+稀有度 聚合):供数字键快捷装备,不再渲染副槽下方多余热键栏
     const invSig = self.inv.map((it) => `${it.id}:${it.rarity}:${it.uid}`).join(',');
     if (invSig !== this.invSig || first) {
       this.invSig = invSig;
-      this.buildInvRow();
+      this.buildInvIndex();
       if (!this.craftModal.classList.contains('hidden')) this.refreshCraftOptions();
     }
 
     if (first) {
       this.hud.classList.remove('hidden');
-      this.addSysChat('欢迎来到 glorr 花园,击杀生物收集花瓣吧');
+      this.addSysChat(t('hud.welcome'));
     }
 
     // 左上角玩家卡(头像 + 名字 + 等级 + 经验)
     const hudName = document.getElementById('hudname');
     if (hudName) hudName.textContent = self.name;
     const hudLvl = document.getElementById('hudlvl');
-    if (hudLvl) hudLvl.textContent = `等级 ${self.level} · 花朵`;
+    if (hudLvl) hudLvl.textContent = t('hud.levelFlower', { lv: self.level });
     const hudXp = document.getElementById('hudxp');
     if (hudXp) hudXp.style.width = `${self.xpNeed > 0 ? Math.min(100, (self.xp / self.xpNeed) * 100) : 0}%`;
     if (!this.hudAvatarDrawn) {
@@ -733,9 +846,9 @@ export class Ui {
     }
   }
 
-  private buildInvRow(): void {
+  /** 背包聚合索引:数字键快捷装备用;不再渲染副槽下方第三栏 */
+  private buildInvIndex(): void {
     if (!this.self) return;
-    this.invRow.innerHTML = '';
     const map = new Map<string, InvEntry>();
     for (const it of this.self.inv) {
       const key = `${it.id}:${it.rarity}`;
@@ -747,30 +860,6 @@ export class Ui {
       entry.uids.push(it.uid);
     }
     this.invEntries = [...map.values()].sort((a, b) => b.rarity - a.rarity);
-    this.invEntries.forEach((entry, idx) => {
-      const el = document.createElement('div');
-      el.className = 'islot';
-      el.dataset.idx = String(idx);
-      const cv = document.createElement('canvas');
-      cv.width = 36;
-      cv.height = 36;
-      cv.style.width = '36px';
-      cv.style.height = '36px';
-      cv.style.background = RARITY_COLORS[entry.rarity] ?? '#8a8f95';
-      cv.style.boxShadow = 'inset 0 2px 0 rgba(255,255,255,0.28)';
-      const c = cv.getContext('2d')!;
-      drawPetalIcon(c, entry.id, 18, 18, 12, entry.rarity);
-      const hk = document.createElement('span');
-      hk.className = 'hk';
-      hk.textContent = idx < 9 ? String(idx + 1) : idx === 9 ? '0' : '';
-      const cnt = document.createElement('span');
-      cnt.className = 'cnt';
-      cnt.textContent = entry.uids.length > 1 ? String(entry.uids.length) : '';
-      el.append(cv, hk, cnt);
-      el.title = `${getPetal(entry.id).name}·${rarityName(entry.rarity)} ×${entry.uids.length}(点击装备)`;
-      this.invRow.appendChild(el);
-    });
-    // 原版没有"删除花瓣"格子:拖到槽外即回背包,不再提供丢弃入口
   }
 
   /** 热键/点击背包条目:装备到第一个空槽,满了放第 0 格 */
@@ -881,7 +970,7 @@ export class Ui {
       n.textContent = name;
       const l = document.createElement('span');
       l.className = 'plvl';
-      l.textContent = `等级 ${level}`;
+      l.textContent = `${t('common.level')} ${level}`;
       meta.append(n, l);
       row.append(cv, meta);
       this.playerList.appendChild(row);
@@ -901,7 +990,7 @@ export class Ui {
 
   toggleMinimapZones(): void {
     this.minimapZones = !this.minimapZones;
-    this.toast(this.minimapZones ? '小地图：刷怪分区' : '小地图：轮廓');
+    this.toast(this.minimapZones ? t('settings.minimapZones') : t('settings.minimapOutline'));
   }
 
   isMinimapZones(): boolean {
@@ -917,7 +1006,7 @@ export class Ui {
 
   setLatency(ms: number): void {
     const el = document.getElementById('pingspan');
-    if (el) el.textContent = ms > 0 ? `${ms} 毫秒` : '';
+    if (el) el.textContent = ms > 0 ? t('latency.ms', { ms }) : '';
   }
 
   /** 小地图区域名(进入 PvP 区时提示) */
@@ -1041,7 +1130,7 @@ export class Ui {
     const keyword = (searchEl?.value ?? '').trim().toLowerCase();
     const byRarity = new Map<number, Map<string, number>>();
     for (const it of this.self.inv) {
-      if (keyword && !getPetal(it.id).name.toLowerCase().includes(keyword)) continue;
+      if (keyword && !petalName(it.id).toLowerCase().includes(keyword)) continue;
       let m = byRarity.get(it.rarity);
       if (!m) {
         m = new Map();
@@ -1069,7 +1158,7 @@ export class Ui {
         drawPetalIcon(cv.getContext('2d')!, id, 20, 20, 14, r);
         const pname = document.createElement('span');
         pname.className = 'pname';
-        pname.textContent = getPetal(id).name;
+        pname.textContent = petalName(id);
         const prar = document.createElement('span');
         prar.className = 'prar';
         prar.textContent = rarityName(r);
@@ -1077,7 +1166,7 @@ export class Ui {
         n.className = 'n';
         n.textContent = String(count);
         cell.append(cv, pname, prar, n);
-        cell.title = `${getPetal(id).name}·${rarityName(r)} ×${count}(点击装备 / 拖到主槽或副槽)`;
+        cell.title = `${petalName(id)}·${rarityName(r)} ×${count}(${t('inv.equipTip')})`;
         // 背包面板内花瓣也可直接拖到底部主/副槽
         cell.addEventListener('pointerdown', (e) => {
           const it = this.self?.inv.find((x) => x.id === id && x.rarity === r);
@@ -1099,7 +1188,7 @@ export class Ui {
       const group = document.createElement('div');
       group.className = 'invgroup';
       const head = document.createElement('h4');
-      head.textContent = `已装备 · ${equipped.length}`;
+      head.textContent = `${t('inv.equipped')} · ${equipped.length}`;
       const rows = document.createElement('div');
       rows.className = 'invrows';
       for (const s of equipped) {
@@ -1112,10 +1201,10 @@ export class Ui {
         drawPetalIcon(cv.getContext('2d')!, s.id, 16, 16, 12, s.rarity);
         const pname = document.createElement('span');
         pname.className = 'pname';
-        pname.textContent = getPetal(s.id).name;
+        pname.textContent = petalName(s.id);
         const prar = document.createElement('span');
         prar.className = 'prar';
-        prar.textContent = '装备中';
+        prar.textContent = t('inv.equipped');
         cell.append(cv, pname, prar);
         rows.appendChild(cell);
       }
@@ -1125,11 +1214,11 @@ export class Ui {
     if (!rarities.length && !equipped.length) {
       const empty = document.createElement('div');
       empty.className = 'fhint';
-      empty.textContent = '背包是空的,去打怪捡花瓣吧';
+      empty.textContent = t('inv.empty');
       grid.appendChild(empty);
     }
     const cnt = document.getElementById('invcount');
-    if (cnt) cnt.textContent = `${this.self.inv.length} 片`;
+    if (cnt) cnt.textContent = t('inv.count', { n: this.self.inv.length });
   }
 
   private equipById(id: string, rarity: number): void {
@@ -1166,36 +1255,37 @@ export class Ui {
         svg.appendChild(line);
       }
     }
-    for (const t of TALENTS) {
-      const lv = this.talents[t.id] ?? 0;
-      const cost = t.baseCost + lv;
-      const maxed = lv >= t.max;
+    for (const def of TALENTS) {
+      const lv = this.talents[def.id] ?? 0;
+      const cost = def.baseCost + lv;
+      const maxed = lv >= def.max;
       const node = document.createElement('div');
       node.className = `tnode${maxed ? ' maxed' : ''}${!maxed && this.tp < cost ? ' poor' : ''}`;
-      node.style.left = `${pos[t.id][0]}px`;
-      node.style.top = `${pos[t.id][1]}px`;
+      node.style.left = `${pos[def.id][0]}px`;
+      node.style.top = `${pos[def.id][1]}px`;
       const cv = document.createElement('canvas');
       cv.width = 54;
       cv.height = 54;
-      drawTalentBadge(cv.getContext('2d')!, t.id, 27, 27, 24);
+      drawTalentBadge(cv.getContext('2d')!, def.id, 27, 27, 24);
       const name = document.createElement('span');
       name.className = 'tl';
-      name.textContent = `${t.name} ${lv}/${t.max}`;
+      const talentName = t(`talent.${def.id}`);
+      name.textContent = `${talentName} ${lv}/${def.max}`;
       const cst = document.createElement('span');
       cst.className = 'tc';
-      cst.textContent = maxed ? '已满级' : `${cost} 点`;
+      cst.textContent = maxed ? t('talent.full') : t('talent.cost', { n: cost });
       node.append(cv, name, cst);
-      node.title = t.desc;
+      node.title = t(`talent.desc.${def.id}`);
       node.addEventListener('click', () => {
-        const cur = this.talents[t.id] ?? 0;
-        const price = t.baseCost + cur;
-        if (cur >= t.max || this.tp < price) return;
-        this.talents[t.id] = cur + 1;
+        const cur = this.talents[def.id] ?? 0;
+        const price = def.baseCost + cur;
+        if (cur >= def.max || this.tp < price) return;
+        this.talents[def.id] = cur + 1;
         this.tp -= price;
         this.saveTalents();
         this.refreshTalents();
         this.cb.onTalents(this.talents);
-        this.toast(`天赋「${t.name}」提升到 ${cur + 1} 级`);
+        this.toast(t('talent.up', { name: talentName, lv: cur + 1 }));
       });
       nodesEl.appendChild(node);
     }
@@ -1215,7 +1305,7 @@ export class Ui {
     this.saveTalents();
     this.refreshTalents();
     this.cb.onTalents(this.talents);
-    this.toast(`已重置天赋,返还 ${refund} 点`);
+    this.toast(t('talent.resetOk', { n: refund }));
   }
 
   private buildBestiary(): void {
@@ -1231,16 +1321,18 @@ export class Ui {
       drawMob(cv.getContext('2d')!, i, 15, 15, 10, -Math.PI / 2, 0, 0, 1, 0);
       const nm = document.createElement('span');
       nm.className = 'bn';
-      nm.textContent = m.name;
+      nm.textContent = localizedName(m.name, m.en);
       const st = document.createElement('span');
       st.className = 'bs';
-      const behavior = { passive: '被动', neutral: '中立', aggressive: '敌对', static: '静止' }[m.behavior] ?? '—';
-      st.innerHTML = `生命 <b>${m.hp}</b> · 伤害 <b>${m.dmg}</b> · 经验 <b>${m.xp}</b> · ${behavior}`;
+      const behavior = m.behavior
+        ? t(`best.behavior.${m.behavior}`)
+        : '—';
+      st.innerHTML = `${t('best.hp')} <b>${m.hp}</b> · ${t('best.dmg')} <b>${m.dmg}</b> · ${t('best.xp')} <b>${m.xp}</b> · ${behavior}`;
       row.append(cv, nm, st);
       list.appendChild(row);
     });
     const c = document.getElementById('bestcount');
-    if (c) c.textContent = `${MOBS.length} 种`;
+    if (c) c.textContent = t('best.count', { n: MOBS.length });
   }
 
   /** 升级时闪一下经验条 */

@@ -128,6 +128,8 @@ interface WebEnt {
   y: number;
   r: number;
   until: number;
+  /** 自己射出的蛛网不黏自己(修复蛛网黏住玩家) */
+  fromPlayer: boolean;
 }
 
 export class LocalSim implements GameConn {
@@ -171,6 +173,10 @@ export class LocalSim implements GameConn {
   private maxHp = C.PLAYER.baseHp;
   private level = 1;
   private xp = 0;
+  /** 排行榜:累计经验(不会随升级清零) */
+  private totalXp = 0;
+  /** 排行榜:累计游玩秒数(仅在游戏运行时累计) */
+  private playSeconds = 0;
   private kills = 0;
   private slotList: (SlotState | null)[] = new Array(C.MAX_SLOTS).fill(null);
   /** 副槽:与主槽等长,同样随等级解锁,不参与战斗(原版第二排花瓣) */
@@ -309,6 +315,13 @@ export class LocalSim implements GameConn {
     return this.time;
   }
 
+  /** 云端登录后同步显示名(本地游戏与排行榜使用同一名字) */
+  setName(name: string): void {
+    if (!name || name === this.name) return;
+    this.name = name;
+    this.emitYou();
+  }
+
   /** 应用天赋等级(来自 UI,持久化在 localStorage) */
   applyTalents(t: Record<string, number>): void {
     this.talents = { ...t };
@@ -334,6 +347,7 @@ export class LocalSim implements GameConn {
   tick(dt: number): void {
     dt = Math.min(Math.max(dt, 0), 0.05);
     this.time += dt;
+    this.playSeconds += dt;
     // 到期的输入指令按顺序生效;同一批次只采纳最新一条(中间态无需逐帧回放)
     let pending: (typeof this.inputQueue)[number] | undefined;
     while (this.inputQueue.length && this.inputQueue[0].at <= this.time) {
@@ -826,7 +840,9 @@ export class LocalSim implements GameConn {
 
   private killMob(m: MobEnt): void {
     const def = getMob(m.defId);
-    this.xp += def.xp * (C.MOB_XP_MULT[m.rarity] ?? 1);
+    const gainedXp = def.xp * (C.MOB_XP_MULT[m.rarity] ?? 1);
+    this.xp += gainedXp;
+    this.totalXp += gainedXp;
     while (this.xp >= C.xpForLevel(this.level)) {
       this.xp -= C.xpForLevel(this.level);
       this.level++;
@@ -854,21 +870,27 @@ export class LocalSim implements GameConn {
     }
   }
 
+  /**
+   * 击杀掉落:保证每次至少产出一片花瓣。
+   * 旧实现在高稀有度花瓣的 minRarity 高于怪物稀有度时两次抽样都 continue,
+   * 于是出现"打完什么都不掉"的概率 bug;现在先过滤合法花瓣,再保底普通花瓣。
+   */
   private rollDrop(m: MobEnt): void {
     const def = getMob(m.defId);
     const cap = Math.min(m.rarity, C.MOB_MAX_DROP_RARITY);
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const wi = weightedPick(def.drops.map((d) => d[1]));
-      const petalId = def.drops[wi][0];
+    const eligible = def.drops.filter((d) => getPetal(d[0]).minRarity <= cap);
+    for (let attempt = 0; attempt < 3 && eligible.length; attempt++) {
+      const wi = weightedPick(eligible.map((d) => d[1]));
+      const petalId = eligible[wi][0];
       const pdef = getPetal(petalId);
-      if (pdef.minRarity > cap) continue;
       const w: number[] = [];
-      for (let r = 0; r <= cap; r++) w.push(cap - r + 1);
-      let rar = weightedPick(w);
-      rar = Math.max(rar, pdef.minRarity);
+      for (let r = pdef.minRarity; r <= cap; r++) w.push(cap - r + 1);
+      const rar = pdef.minRarity + weightedPick(w);
       this.spawnDrop(petalId, rar, m.x + rand(-24, 24), m.y + rand(-24, 24));
       return;
     }
+    // 保底:没有合法掉落表时给一片普通基础花瓣,确保击杀必有掉落
+    this.spawnDrop('basic', 0, m.x + rand(-24, 24), m.y + rand(-24, 24));
   }
 
   private spawnDrop(petalId: string, rarity: number, x: number, y: number): void {
@@ -1068,7 +1090,10 @@ export class LocalSim implements GameConn {
         continue;
       }
       if (p.kind === 'web') {
-        this.webs.set(p.id, { id: p.id, x: p.x, y: p.y, r: 70, until: this.time + 3 });
+        this.webs.set(p.id, {
+          id: p.id, x: p.x, y: p.y, r: 70, until: this.time + 3,
+          fromPlayer: !p.fromMob,
+        });
         this.projs.delete(p.id);
       }
     }
@@ -1080,7 +1105,10 @@ export class LocalSim implements GameConn {
         this.webs.delete(w.id);
         continue;
       }
-      if (!this.dead && dist2(w.x, w.y, this.x, this.y) < w.r * w.r) this.slowUntil = this.time + 0.4;
+      // 自己射出的网不减速自己;只有敌方蛛网才黏住玩家
+      if (!w.fromPlayer && !this.dead && dist2(w.x, w.y, this.x, this.y) < w.r * w.r) {
+        this.slowUntil = this.time + 0.4;
+      }
     }
   }
 
@@ -1243,6 +1271,8 @@ export class LocalSim implements GameConn {
       xpNeed: C.xpForLevel(this.level),
       hp: this.hp,
       maxHp: this.maxHp,
+      totalXp: Math.floor(this.totalXp),
+      playSeconds: Math.floor(this.playSeconds),
       slots: this.slots,
       slotList,
       subSlotList,
@@ -1347,6 +1377,8 @@ export class LocalSim implements GameConn {
         const d = JSON.parse(raw) as {
           level?: number;
           xp?: number;
+          totalXp?: number;
+          playSeconds?: number;
           kills?: number;
           inv?: { id: string; rarity: number }[];
           slotsList?: ({ id: string; rarity: number } | null)[];
@@ -1354,6 +1386,8 @@ export class LocalSim implements GameConn {
         };
         this.level = Math.max(1, d.level ?? 1);
         this.xp = Math.max(0, d.xp ?? 0);
+        this.totalXp = Math.max(this.xp, d.totalXp ?? 0);
+        this.playSeconds = Math.max(0, d.playSeconds ?? 0);
         this.kills = Math.max(0, d.kills ?? 0);
         this.inv = (d.inv ?? [])
           .filter((it) => it && typeof it.id === 'string')
@@ -1385,6 +1419,8 @@ export class LocalSim implements GameConn {
       const data = {
         level: this.level,
         xp: this.xp,
+        totalXp: Math.floor(this.totalXp),
+        playSeconds: Math.floor(this.playSeconds),
         kills: this.kills,
         inv: this.inv.map((it) => ({ id: it.id, rarity: it.rarity })),
         slotsList: this.slotList.map((s) => (s ? { id: s.id, rarity: s.rarity } : null)),

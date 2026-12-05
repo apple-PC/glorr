@@ -132,3 +132,8 @@ input:focus { border-color: rgba(110, 222, 126, 0.6); }
 
 .row { display: flex; gap: 10px; margin-top: 10px; }
 .row .btn { flex: 1; }
+select {
+  width: 100%; margin-bottom: 10px; padding: 11px 12px; border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.18); background: #17331c; color: #f3f8f3;
+  font-family: inherit; font-size: 14px;
+}

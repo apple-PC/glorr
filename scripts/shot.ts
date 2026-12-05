@@ -102,8 +102,8 @@ async function main(): Promise<void> {
   await new Promise((r) => setTimeout(r, 1500));
   const cdp = await connectCdp();
   await waitFor(cdp, `!document.getElementById('menuscreen').classList.contains('hidden')`, 10000);
-  await cdp.eval(`document.getElementById('readybtn').click()`);
   await cdp.eval(`document.getElementById('map-garden').click()`);
+  await cdp.eval(`document.getElementById('readybtn').click()`);
   await waitFor(cdp, `!document.getElementById('hud').classList.contains('hidden')`, 12000);
   await new Promise((r) => setTimeout(r, 2500));
   // 完整实机图

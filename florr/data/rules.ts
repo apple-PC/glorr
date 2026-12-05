@@ -1,4 +1,5 @@
 // glorr 全局常量 —— 数值参考 florr.io 官方 Wiki(2026-10 核对)
+import { t } from '@/i18n';
 
 export const TICK_HZ = 30;
 export const DT = 1 / TICK_HZ;
@@ -45,7 +46,7 @@ export const RARITY_DARK = [
 ];
 
 export function rarityName(i: number): string {
-  return RARITY_NAMES[i] ?? '未知';
+  return Number.isInteger(i) && i >= 0 && i < RARITY_NAMES.length ? t(`rarity.${i}`) : t('rarity.unknown');
 }
 
 /** 依据背景亮度选可读文字色 */
