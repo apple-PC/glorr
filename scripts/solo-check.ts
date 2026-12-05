@@ -192,6 +192,9 @@ async function main(): Promise<void> {
     const solo = await cdp.eval(`window.__glorr && window.__glorr.solo === true`);
     allOk = check('运行于单机模式(LocalSim)', solo === true) && allOk;
 
+    // 测试环境自动同意原生确认框,并记录内容用于验证未登录风险提示
+    await cdp.eval(`(() => { window.__confirmCalls = 0; window.confirm = (m) => { window.__confirmCalls++; window.__lastConfirm = String(m); return true; }; return true; })()`);
+
     // 先选地图 → 再点准备 → 花园
     const readyInitiallyDisabled = await cdp.eval(`document.getElementById('readybtn').disabled`);
     allOk = check('未选地图时准备按钮禁用', readyInitiallyDisabled === true) && allOk;
@@ -199,6 +202,8 @@ async function main(): Promise<void> {
     const readyAfterSelect = await cdp.eval(`document.getElementById('readybtn').disabled`);
     allOk = check('选择地图后准备按钮可用', readyAfterSelect === false) && allOk;
     await cdp.eval(`document.getElementById('readybtn').click()`);
+    const guestConfirm = await cdp.eval(`({ n: window.__confirmCalls, msg: window.__lastConfirm || '' })`) as { n: number; msg: string } | null;
+    allOk = check('未登录玩家点击准备弹出风险确认', guestConfirm?.n === 1 && /未登录|云端账号/.test(guestConfirm.msg), JSON.stringify(guestConfirm)) && allOk;
     allOk = check('进入游戏(HUD 显示)', await waitFor(cdp, `!document.getElementById('hud').classList.contains('hidden')`, 12000)) && allOk;
 
     // 模拟在跑:有自身状态、有怪物实体
@@ -261,6 +266,27 @@ async function main(): Promise<void> {
     // 槽底色与品质一致:取出页面的品质色表,核对非空槽背景等于对应品质色
     const rarityColors = (await cdp.eval(`(() => { const cs=[]; for(const el of document.querySelectorAll('#equiprow .eslot')){ const s=el.style.background; if(s) cs.push(s); } return cs; })()`)) as string[];
     allOk = check('花瓣槽底色按品质着色', rarityColors.length > 0 && rarityColors.every((c) => /^(rgb\(|#[0-9a-f]{6})/i.test(c)), `${rarityColors.length} 格着色`) && allOk;
+
+    // 背包实时更新:面板打开时装备花瓣,同一帧内格子内容必须变化
+    const liveBag = await cdp.eval(`(() => {
+      const modal = document.getElementById('invmodal');
+      if (!modal.classList.contains('hidden')) document.getElementById('bagbtn').click();
+      const occupied = window.__glorr.self.slotList.findIndex((x) => x);
+      if (occupied < 0) return { ok: false, reason: '无已装备花瓣' };
+      window.__glorr.send({ t: 'unequip', slot: occupied });
+      document.getElementById('bagbtn').click();
+      const grid = document.getElementById('invgrid');
+      const s = window.__glorr.self;
+      const it = s.inv[0];
+      if (!grid || !it) return { ok: false, reason: '背包为空' };
+      const free = s.slotList.findIndex((x, i) => !x && i < s.slots);
+      const before = grid.textContent || '';
+      window.__glorr.send({ t: 'equip', uid: it.uid, slot: free >= 0 ? free : 0 });
+      const after = grid.textContent || '';
+      document.getElementById('bagbtn').click();
+      return { ok: before !== after, beforeLen: before.length, afterLen: after.length };
+    })()`) as { ok: boolean; reason?: string; beforeLen?: number; afterLen?: number } | null;
+    allOk = check('背包内花瓣装备后立即更新', liveBag?.ok === true, JSON.stringify(liveBag)) && allOk;
 
     // 访问统计器:实时在线(同源标签页心跳)+ 累计访问次数
     const stats = (await cdp.eval(`window.__map.visitStats`)) as { online: number; visits: number } | undefined;
@@ -629,24 +655,32 @@ async function main(): Promise<void> {
     const accReady = await waitFor(cdp, `!!document.getElementById('authview')`, 8000);
     allOk = check('账号页 /account 可加载', accReady === true) && allOk;
     await new Promise((r) => setTimeout(r, 800));
-    const accForm = await cdp.eval(`!!document.getElementById('acc-go') && !!document.getElementById('gh-push') && !document.getElementById('acc-cloud-provider')`);
-    allOk = check('账号页表单存在且不暴露云端配置', accForm === true) && allOk;
+    const accForm = await cdp.eval(`!!document.getElementById('acc-go') && !document.getElementById('gh-push') && !document.getElementById('gh-token') && !document.getElementById('acc-cloud-provider')`);
+    allOk = check('账号页表单存在且不再使用 GitHub 存档', accForm === true) && allOk;
 
-    // 管理端:直接打开云端只读视图,管理模式由管理员输入 service_role key 后解锁
+    // 管理端:仅两个 Supabase 管理员账号可登录,登录后直接管理玩家
     try {
       await cdp.eval(`location.assign('/admin/')`);
     } catch {
       /* 导航会销毁上下文,忽略 */
     }
-    const adminReady = await waitFor(cdp, `!!document.getElementById('dashview') && !document.getElementById('dashview').classList.contains('hidden')`, 10000);
-    allOk = check('管理端可加载(云端只读模式)', adminReady === true) && allOk;
+    const loginReady = await waitFor(cdp, `!!document.getElementById('loginform') && !document.getElementById('loginview').classList.contains('hidden')`, 10000);
+    allOk = check('管理端显示 Supabase 管理员登录页', loginReady === true) && allOk;
     const adminShape = await cdp.eval(`(() => ({
-      cloud: !!document.getElementById('cloudtable') && !!document.getElementById('btn-admin-mode'),
-      github: !!document.getElementById('ghtable') && !!document.getElementById('gh-load'),
-      local: !!document.getElementById('localtable'),
-      stale: ['server-panel','roomtable','btn-maintenance','offline-note','admin-login'].filter((id) => !!document.getElementById(id)),
-    }))()`) as { cloud: boolean; github: boolean; local: boolean; stale: string[] } | null;
-    allOk = check('管理端适配 Supabase 排行榜 + GitHub 存档 + 本机存档', adminShape?.cloud === true && adminShape?.github === true && adminShape?.local === true && adminShape?.stale.length === 0, JSON.stringify(adminShape)) && allOk;
+      form: !!document.getElementById('admin-user') && !!document.getElementById('admin-pass'),
+      noGh: !document.getElementById('ghtable') && !document.getElementById('gh-token'),
+      noKey: !document.getElementById('service-key'),
+      rows: !!document.getElementById('rows'),
+      stale: ['cloudtable','btn-admin-mode','localtable','server-panel','roomtable'].filter((id) => !!document.getElementById(id)),
+    }))()`) as { form: boolean; noGh: boolean; noKey: boolean; rows: boolean; stale: string[] } | null;
+    allOk = check('管理端去掉 GitHub/本机存档/密钥输入', adminShape?.form === true && adminShape?.noGh === true && adminShape?.noKey === true && adminShape?.rows === true && adminShape?.stale.length === 0, JSON.stringify(adminShape)) && allOk;
+    await cdp.eval(`(() => { document.getElementById('admin-user').value='nobody'; document.getElementById('admin-pass').value='wrong'; document.getElementById('loginform').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); return true; })()`);
+    await new Promise((r) => setTimeout(r, 900));
+    const badLogin = await cdp.eval(`!document.getElementById('loginview').classList.contains('hidden')`);
+    allOk = check('非管理员账号无法登录后台', badLogin === true) && allOk;
+    await cdp.eval(`(() => { document.getElementById('admin-user').value='midapple2022@outlook.com'; document.getElementById('admin-pass').value='Apple2022'; document.getElementById('loginform').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); return true; })()`);
+    const dashReady = await waitFor(cdp, `!document.getElementById('dashview').classList.contains('hidden') && !!document.getElementById('rows')`, 12000);
+    allOk = check('Supabase 管理员账号可登录后台', dashReady === true) && allOk;
 
     const errs = cdp.exceptions.filter((e) => !e.includes('favicon'));
     allOk = check('页面无未捕获异常', errs.length === 0, errs.slice(0, 3).join(' || ')) && allOk;

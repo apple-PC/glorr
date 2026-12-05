@@ -283,6 +283,8 @@ readyBtn.addEventListener('click', () => {
     ui.toast(t('common.readySelect'));
     return;
   }
+  // 未登录玩家每次进入前都确认一次,明确本机存档与排行榜风险
+  if (!loadSession() && !window.confirm(t('menu.guestRisk'))) return;
   const id = startMap;
   sfx.ensure();
   running = true;

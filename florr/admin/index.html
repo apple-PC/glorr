@@ -8,70 +8,44 @@
   <link rel="stylesheet" href="./admin.css" />
 </head>
 <body>
-  <div id="dashview">
-    <header>
-      <span class="brand">glorr 控制台</span>
-      <span id="dash-who" class="who">只读模式 · 公开排行榜数据</span>
-      <button id="btn-admin-mode" class="ghost">切换管理模式</button>
-      <button id="dash-logout" class="ghost hidden">退出管理</button>
-    </header>
+  <div id="loginview">
+    <form id="loginform" class="loginbox">
+      <div class="logo">glorr</div>
+      <div class="sub">管理后台</div>
+      <input id="admin-user" placeholder="管理员账号" autocomplete="username" />
+      <input id="admin-pass" type="password" placeholder="密码" autocomplete="current-password" />
+      <div id="login-msg" class="msg"></div>
+      <button class="primary" type="submit">登录</button>
+    </form>
+  </div>
 
-    <div id="cloud-note" class="note">
-      当前为只读模式：可查看公开排行榜。点击「切换管理模式」并输入 Supabase service_role key（仅存本机）后，可编辑或删除云端玩家。
+  <div id="dashview" class="hidden">
+    <div class="topbar">
+      <span class="title">glorr 管理后台</span>
+      <span id="who" class="who"></span>
+      <button id="logout" class="btn">退出</button>
     </div>
 
-    <section class="cards">
-      <div class="card"><b id="st-players">0</b><span>云端玩家</span></div>
-      <div class="card"><b id="st-xp">0</b><span>累计经验</span></div>
-      <div class="card"><b id="st-time">0m</b><span>累计游玩</span></div>
-      <div class="card"><b id="st-kills">0</b><span>累计击杀</span></div>
-    </section>
+    <div class="stats">
+      <div><b id="st-players">0</b><span>玩家</span></div>
+      <div><b id="st-xp">0</b><span>累计经验</span></div>
+      <div><b id="st-time">0m</b><span>累计游玩</span></div>
+      <div><b id="st-kills">0</b><span>累计击杀</span></div>
+    </div>
 
-    <section class="panel" id="cloud-panel">
-      <h2>云端玩家 · Supabase 排行榜</h2>
-      <div class="row">
-        <input id="cloud-search" maxlength="24" placeholder="搜索玩家名称(留空全部)" />
-        <button id="cloud-refresh" class="primary">刷新</button>
+    <div class="panel">
+      <div class="tools">
+        <input id="search" maxlength="24" placeholder="搜索玩家名称" />
+        <button id="refresh" class="btn">刷新</button>
       </div>
-      <div id="cloud-msg" class="msg"></div>
+      <div id="msg" class="msg"></div>
       <div class="tablewrap">
-        <table class="tbl" id="cloudtable">
+        <table class="tbl">
           <thead><tr><th>玩家</th><th>等级</th><th>累计经验</th><th>游玩时长</th><th>击杀</th><th>更新时间</th><th>操作</th></tr></thead>
-          <tbody></tbody>
+          <tbody id="rows"></tbody>
         </table>
       </div>
-    </section>
-
-    <section class="panel" id="github-panel">
-      <h2>GitHub 仓库数据(存档)</h2>
-      <div class="row">
-        <input id="gh-token" type="password" placeholder="GitHub Token(需 contents 读写权限,仅存本机)" />
-        <input id="gh-repo" placeholder="owner/repo(默认 apple-PC/glorr)" />
-        <button id="gh-load" class="primary">加载</button>
-      </div>
-      <div id="gh-msg" class="msg"></div>
-      <div class="tablewrap">
-        <table class="tbl" id="ghtable">
-          <thead><tr><th>玩家</th><th>等级</th><th>经验</th><th>击杀</th><th>花瓣</th><th>更新时间</th><th>操作</th></tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="panel" id="local-panel">
-      <h2>本机存档(当前浏览器)</h2>
-      <div class="tablewrap">
-        <table class="tbl" id="localtable">
-          <thead><tr><th>玩家</th><th>等级</th><th>经验</th><th>击杀</th><th>花瓣</th><th>操作</th></tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="panel">
-      <h2>操作日志</h2>
-      <ul id="loglist" class="logs"></ul>
-    </section>
+    </div>
   </div>
 
   <script type="module" src="./admin.ts"></script>

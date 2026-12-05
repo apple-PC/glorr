@@ -699,6 +699,7 @@ export class Ui {
     // 装备槽:主槽 + 副槽,底色与花瓣品质一致(原版规则)
     const sig = self.slotList.map((s) => (s ? `${s.id}:${s.rarity}` : '-')).join(',');
     const subSig = self.subSlotList.map((s) => (s ? `${s.id}:${s.rarity}` : '-')).join(',');
+    const slotsChanged = sig !== this.slotSig || subSig !== this.subSig;
     const paintSlots = (
       list: (typeof self.slotList),
       els: HTMLDivElement[],
@@ -756,10 +757,15 @@ export class Ui {
 
     // 背包索引(按 花瓣+稀有度 聚合):供数字键快捷装备,不再渲染副槽下方多余热键栏
     const invSig = self.inv.map((it) => `${it.id}:${it.rarity}:${it.uid}`).join(',');
-    if (invSig !== this.invSig || first) {
+    const invChanged = invSig !== this.invSig || first;
+    if (invChanged) {
       this.invSig = invSig;
       this.buildInvIndex();
       if (!this.craftModal.classList.contains('hidden')) this.refreshCraftOptions();
+    }
+    // 背包面板打开时跟随状态实时重建:拖到装备栏/拾取后立即反映
+    if ((invChanged || slotsChanged) && !this.invModal.classList.contains('hidden')) {
+      this.buildInventory();
     }
 
     if (first) {
@@ -1066,6 +1072,7 @@ export class Ui {
   private buildInventory(): void {
     const grid = document.getElementById('invgrid');
     if (!grid || !this.self) return;
+    const scrollTop = grid.scrollTop;
     grid.innerHTML = '';
     const searchEl = document.getElementById('invsearch') as HTMLInputElement | null;
     const keyword = (searchEl?.value ?? '').trim().toLowerCase();
@@ -1160,6 +1167,7 @@ export class Ui {
     }
     const cnt = document.getElementById('invcount');
     if (cnt) cnt.textContent = t('inv.count', { n: this.self.inv.length });
+    grid.scrollTop = scrollTop;
   }
 
   private equipById(id: string, rarity: number): void {

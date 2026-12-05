@@ -150,9 +150,6 @@ const D: Record<string, Entry> = {
   'account.name': { zh: '名称(注册后不可修改)', en: 'Name (cannot be changed later)' },
   'account.password': { zh: '密码(至少 4 位)', en: 'Password (at least 4 characters)' },
   'account.passwordSet': { zh: '设置密码(至少 4 位)', en: 'Choose a password (at least 4 characters)' },
-  'account.upload': { zh: '上传存档到 GitHub', en: 'Upload save to GitHub' },
-  'account.download': { zh: '从 GitHub 拉取', en: 'Pull from GitHub' },
-  'account.pulled': { zh: '已拉取并覆盖本机存档 ✓', en: 'Pulled and replaced local save ✓' },
   'account.profile': { zh: '档案', en: 'Profile' },
   'account.logout': { zh: '退出登录', en: 'Sign out' },
   'account.nameRule': { zh: '名称需 2-12 个字符', en: 'Name must be 2–12 characters' },
@@ -164,8 +161,8 @@ const D: Record<string, Entry> = {
   'account.registerOk': { zh: '注册成功,正在进入…', en: 'Registered. Entering…' },
   'account.loginOk': { zh: '登录成功,正在进入…', en: 'Signed in. Entering…' },
   'account.cloudReady': { zh: '云端账户已启用,战绩将同步到排行榜。', en: 'Cloud account enabled; stats sync to the leaderboard.' },
-  'account.cloudMissing': { zh: '未配置云端账户:请在游戏设置 → 数据 中填写 Supabase/Firebase 配置。当前使用本机账号。', en: 'Cloud account not configured: open Settings → Data and enter Supabase/Firebase config. Using local account for now.' },
-  'account.cloudError': { zh: '云端登录失败:{msg};已改用本机账号。', en: 'Cloud sign-in failed: {msg}. Falling back to local account.' },
+  'account.cloudMissing': { zh: '云端账户暂不可用，请稍后重试。', en: 'Cloud account is temporarily unavailable. Please try again later.' },
+  'account.cloudError': { zh: '云端登录失败:{msg}。', en: 'Cloud sign-in failed: {msg}' },
 
   'menu.settings': { zh: '设置', en: 'Settings' },
   'menu.account': { zh: '账号', en: 'Account' },
@@ -180,6 +177,10 @@ const D: Record<string, Entry> = {
   'menu.selectMap': { zh: '先选择地图,再点击准备', en: 'Choose a map, then click Ready' },
   'menu.mapSelected': { zh: '已选择:{map}', en: 'Selected: {map}' },
   'menu.quitToast': { zh: '已退出游戏,请选择地图', en: 'Game exited. Choose a map.' },
+  'menu.guestRisk': {
+    zh: '未登录账号 · 风险提示\n\n你目前未登录云端账号。未登录时：\n· 进度只保存在本机浏览器，清理缓存、更换设备或浏览器都会丢失存档\n· 战绩不会计入云端排行榜\n\n是否仍要继续游玩？',
+    en: 'Not signed in · Risk notice\n\nYou are not signed in to a cloud account:\n· Progress is saved only in this browser and will be lost if you clear site data or switch devices\n· Your stats will not appear on the online leaderboard\n\nContinue anyway?',
+  },
 
   'map.garden': { zh: '花园', en: 'Garden' },
   'map.desert': { zh: '沙漠', en: 'Desert' },

@@ -1,16 +1,13 @@
-// glorr 账号页:本地账号(注册/登录/档案) + 可选 GitHub 存档同步
-// 账号与存档默认保存在本机 localStorage;登录后可用自己的 GitHub Token 把存档同步到仓库。
+// glorr 账号页:云端账号(注册/登录/档案) + 本机存档
+// 战绩同步走内置 Supabase 排行榜;不再使用 GitHub 仓库存放玩家数据。
 import { RARITY_COLORS, START_KIT, rarityName } from '@/data/rules';
 import { getPetal } from '@/data/petals';
-import { applyI18n, lang, t } from '@/i18n';
+import { applyI18n, t } from '@/i18n';
 import { cloudAuth, clearSession, isConfigured, loadConfig, loadSession } from '@/cloud/cloud';
 
 const USERS_KEY = 'glorr.users';
 const CUR_KEY = 'glorr.currentAccount';
 const SAVE_KEY = 'glorr.save';
-const TOKEN_KEY = 'glorr.ghToken';
-const REPO_KEY = 'glorr.ghRepo';
-const DEFAULT_REPO = 'apple-PC/glorr';
 
 interface SavedChar {
   level: number;
@@ -276,67 +273,6 @@ function logout(): void {
   showAuth();
 }
 
-// ---------- GitHub 存档同步 ----------
-
-function b64encode(s: string): string {
-  const bytes = new TextEncoder().encode(s);
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin);
-}
-function b64decode(s: string): string {
-  const bin = atob(s.replace(/\s/g, ''));
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
-}
-
-function contentsUrl(repo: string, path: string): string {
-  const seg = path.split('/').map(encodeURIComponent).join('/');
-  return `https://api.github.com/repos/${repo}/contents/${seg}`;
-}
-
-async function ghPush(token: string, repo: string, path: string, obj: unknown): Promise<void> {
-  const url = contentsUrl(repo, path);
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${token}`,
-    Accept: 'application/vnd.github+json',
-    'content-type': 'application/json',
-  };
-  let sha: string | undefined;
-  const g = await fetch(url, { headers });
-  if (g.ok) {
-    const j = (await g.json()) as { sha?: string };
-    sha = j.sha;
-  } else if (g.status !== 404) {
-    throw new Error(`读取仓库失败(${g.status})`);
-  }
-  const body: Record<string, unknown> = {
-    message: `glorr save: ${path}`,
-    content: b64encode(JSON.stringify(obj, null, 2)),
-  };
-  if (sha) body.sha = sha;
-  const r = await fetch(url, { method: 'PUT', headers, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(`上传失败(${r.status}) ${await r.text()}`);
-}
-
-async function ghPull(token: string, repo: string, path: string): Promise<SavedChar & { name?: string }> {
-  const r = await fetch(contentsUrl(repo, path), {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
-  });
-  if (!r.ok) throw new Error(`拉取失败(${r.status})`);
-  const j = (await r.json()) as { content?: string };
-  if (!j.content) throw new Error('远程文件无内容');
-  const obj = JSON.parse(b64decode(j.content)) as SavedChar & { name?: string };
-  if (!obj || !Array.isArray(obj.inv)) throw new Error('远程存档格式不正确');
-  return obj;
-}
-
-function withBusy(btn: HTMLButtonElement, busy: boolean, label: string): void {
-  btn.disabled = busy;
-  btn.textContent = busy ? '请稍候…' : label;
-}
-
 // ---------- 绑定 ----------
 
 function bind(): void {
@@ -350,53 +286,6 @@ function bind(): void {
     });
   }
   $('logout').addEventListener('click', () => logout());
-
-  $('gh-push').addEventListener('click', () => {
-    const btn = $('gh-push') as HTMLButtonElement;
-    const token = ($('gh-token') as HTMLInputElement).value.trim();
-    const repo = ($('gh-repo') as HTMLInputElement).value.trim() || DEFAULT_REPO;
-    const name = getCurrent();
-    if (!token) return setMsg('gh-msg', lang() === 'en' ? 'Enter a GitHub Token first' : '请先填写 GitHub Token', 'err');
-    if (!name) return setMsg('gh-msg', lang() === 'en' ? 'Sign in first' : '请先登录账号', 'err');
-    localStorage.setItem(TOKEN_KEY, token);
-    localStorage.setItem(REPO_KEY, repo);
-    const char = readSave() ?? loadUsers()[name];
-    withBusy(btn, true, t('account.upload'));
-    void ghPush(token, repo, `glorr-saves/${name}.json`, { name, ...char, updatedAt: Date.now() })
-      .then(() => setMsg('gh-msg', t('common.saved') + ' ✓', 'ok'))
-      .catch((e: unknown) => setMsg('gh-msg', e instanceof Error ? e.message : String(e), 'err'))
-      .finally(() => withBusy(btn, false, t('account.upload')));
-  });
-
-  $('gh-pull').addEventListener('click', () => {
-    const btn = $('gh-pull') as HTMLButtonElement;
-    const token = ($('gh-token') as HTMLInputElement).value.trim();
-    const repo = ($('gh-repo') as HTMLInputElement).value.trim() || DEFAULT_REPO;
-    const name = getCurrent();
-    if (!token) return setMsg('gh-msg', lang() === 'en' ? 'Enter a GitHub Token first' : '请先填写 GitHub Token', 'err');
-    if (!name) return setMsg('gh-msg', lang() === 'en' ? 'Sign in first' : '请先登录账号', 'err');
-    localStorage.setItem(TOKEN_KEY, token);
-    localStorage.setItem(REPO_KEY, repo);
-    withBusy(btn, true, t('account.download'));
-    void ghPull(token, repo, `glorr-saves/${name}.json`)
-      .then((remote) => {
-        const users = loadUsers();
-        const u = users[name];
-        if (u) {
-          u.level = remote.level ?? u.level;
-          u.xp = remote.xp ?? u.xp;
-          u.kills = remote.kills ?? u.kills;
-          u.inv = remote.inv ?? u.inv;
-          u.slotsList = remote.slotsList ?? u.slotsList;
-          saveUsers(users);
-          writeSave(u);
-        }
-        renderProfile();
-        setMsg('gh-msg', t('account.pulled'), 'ok');
-      })
-      .catch((e: unknown) => setMsg('gh-msg', e instanceof Error ? e.message : String(e), 'err'))
-      .finally(() => withBusy(btn, false, t('account.download')));
-  });
 
   $('tab-login').classList.add('active');
 }
