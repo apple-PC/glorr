@@ -145,6 +145,9 @@ async function renderProfile(): Promise<void> {
       totalXp: remote.totalXp,
       playSeconds: remote.playSeconds,
       kills: remote.kills,
+      inv: remote.save?.inv ?? char.inv,
+      slotsList: remote.save?.slotsList ?? char.slotsList,
+      subSlotsList: remote.save?.subSlotsList ?? char.subSlotsList,
     };
     writeSave(char);
   }
@@ -248,9 +251,9 @@ async function submit(): Promise<void> {
           totalXp: remote.totalXp,
           playSeconds: remote.playSeconds,
           kills: remote.kills,
-          inv: local?.inv ?? users[name].inv,
-          slotsList: local?.slotsList ?? users[name].slotsList,
-          subSlotsList: local?.subSlotsList ?? users[name].subSlotsList,
+          inv: remote.save?.inv ?? local?.inv ?? users[name].inv,
+          slotsList: remote.save?.slotsList ?? local?.slotsList ?? users[name].slotsList,
+          subSlotsList: remote.save?.subSlotsList ?? local?.subSlotsList ?? users[name].subSlotsList,
         });
       } else if (!local) {
         writeSave(users[name]);

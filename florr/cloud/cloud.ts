@@ -33,8 +33,20 @@ export interface LeaderRow extends ProfileStats {
   name: string;
 }
 
+export interface CloudPetal {
+  id: string;
+  rarity: number;
+}
+
+export interface CloudSave {
+  inv: CloudPetal[];
+  slotsList: (CloudPetal | null)[];
+  subSlotsList: (CloudPetal | null)[];
+}
+
 export interface CloudProfile extends ProfileStats {
   name: string;
+  save: CloudSave | null;
 }
 
 const SESSION_KEY = 'glorr.cloud.session';
@@ -211,7 +223,7 @@ export async function cloudAuth(
 }
 
 /** 上传当前战绩;静默失败交由调用方提示,不覆盖本地存档 */
-export async function syncStats(profile: ProfileStats): Promise<void> {
+export async function syncStats(profile: ProfileStats, save?: CloudSave): Promise<void> {
   const c = loadConfig();
   const s = loadSession();
   if (!isConfigured(c) || !s || s.provider !== c.provider) throw new Error('未登录云端账号');
@@ -230,6 +242,22 @@ export async function syncStats(profile: ProfileStats): Promise<void> {
       }),
     });
     await jsonOrThrow(r, '战绩上传失败');
+    if (save) {
+      // 背包/装备栏放在 Auth user_metadata,不需要玩家执行 SQL 建新列
+      const ur = await fetch(sbUrl(c, '/auth/v1/user'), {
+        method: 'PUT',
+        headers: sbHeaders(c, s.accessToken),
+        body: JSON.stringify({
+          data: {
+            display_name: s.name,
+            inv: save.inv,
+            slotsList: save.slotsList,
+            subSlotsList: save.subSlotsList,
+          },
+        }),
+      });
+      await jsonOrThrow(ur, '背包上传失败');
+    }
     return;
   }
   if (c.provider === 'firebase') {
@@ -240,6 +268,29 @@ export async function syncStats(profile: ProfileStats): Promise<void> {
     });
     await jsonOrThrow(r, '战绩上传失败');
   }
+}
+
+/** 从 Auth user_metadata 中安全解析背包/槽位 */
+function readCloudSave(meta: Record<string, unknown>): CloudSave | null {
+  const petal = (v: unknown): CloudPetal | null => {
+    if (!v || typeof v !== 'object') return null;
+    const o = v as Record<string, unknown>;
+    if (typeof o.id !== 'string' || !o.id) return null;
+    return { id: o.id.slice(0, 64), rarity: Math.max(0, Math.min(20, Math.floor(Number(o.rarity) || 0))) };
+  };
+  const list = (v: unknown): (CloudPetal | null)[] | null => {
+    if (!Array.isArray(v)) return null;
+    return v.slice(0, 200).map(petal);
+  };
+  const inv = list(meta.inv);
+  const slotsList = list(meta.slotsList);
+  const subSlotsList = list(meta.subSlotsList);
+  if (!inv || !slotsList || !subSlotsList) return null;
+  return {
+    inv: inv.filter((x): x is CloudPetal => !!x),
+    slotsList,
+    subSlotsList,
+  };
 }
 
 /** 读取当前账号的云端档案;没有记录时返回 null(新账号) */
@@ -253,12 +304,21 @@ export async function fetchProfile(): Promise<CloudProfile | null> {
     const rows = await jsonOrThrow(r, '读取云端档案失败');
     if (!Array.isArray(rows) || rows.length === 0) return null;
     const o = rows[0] as Record<string, unknown>;
+    let save: CloudSave | null = null;
+    try {
+      const ur = await fetch(sbUrl(c, '/auth/v1/user'), { headers: sbHeaders(c, s.accessToken) });
+      if (ur.ok) {
+        const u = await jsonOrThrow(ur, '读取云端背包失败');
+        save = readCloudSave((u.user_metadata ?? {}) as Record<string, unknown>);
+      }
+    } catch { /* 旧账号没有云端背包,按无存档处理 */ }
     return {
       name: String(o.display_name ?? s.name),
       level: Math.max(1, Number(o.level ?? 1)),
       totalXp: Math.max(0, Number(o.total_xp ?? 0)),
       playSeconds: Math.max(0, Number(o.play_seconds ?? 0)),
       kills: Math.max(0, Number(o.kills ?? 0)),
+      save,
     };
   }
   const r = await fetch(fbFirestoreUrl(c, `profiles/${encodeURIComponent(s.userId)}`), {
@@ -273,6 +333,7 @@ export async function fetchProfile(): Promise<CloudProfile | null> {
     totalXp: Math.max(0, Number(f.totalXp?.integerValue ?? 0)),
     playSeconds: Math.max(0, Number(f.playSeconds?.integerValue ?? 0)),
     kills: Math.max(0, Number(f.kills?.integerValue ?? 0)),
+    save: null,
   };
 }
 

@@ -338,6 +338,47 @@ export class LocalSim implements GameConn {
     this.emitYou();
   }
 
+  /** 导出背包与装备栏,供云端保存 */
+  exportSave(): {
+    inv: { id: string; rarity: number }[];
+    slotsList: ({ id: string; rarity: number } | null)[];
+    subSlotsList: ({ id: string; rarity: number } | null)[];
+  } {
+    return {
+      inv: this.inv.map((it) => ({ id: it.id, rarity: it.rarity })),
+      slotsList: this.slotList.map((s) => (s ? { id: s.id, rarity: s.rarity } : null)),
+      subSlotsList: this.subSlotList.map((s) => (s ? { id: s.id, rarity: s.rarity } : null)),
+    };
+  }
+
+  /** 登录成功后用云端背包覆盖本机存档 */
+  applyCloudSave(save: {
+    inv: { id: string; rarity: number }[];
+    slotsList: ({ id: string; rarity: number } | null)[];
+    subSlotsList: ({ id: string; rarity: number } | null)[];
+  }): void {
+    const valid = (v: unknown): { id: string; rarity: number } | null => {
+      if (!v || typeof v !== 'object') return null;
+      const o = v as Record<string, unknown>;
+      return typeof o.id === 'string' && o.id ? { id: o.id, rarity: Math.max(0, Math.floor(Number(o.rarity) || 0)) } : null;
+    };
+    this.inv = (Array.isArray(save.inv) ? save.inv : [])
+      .map(valid)
+      .filter((x): x is { id: string; rarity: number } => !!x)
+      .map((it) => ({ uid: this.nextUid++, id: it.id, rarity: it.rarity }));
+    const fill = (src: unknown): ({ id: string; rarity: number } | null)[] => {
+      const list = Array.isArray(src) ? src : [];
+      return Array.from({ length: C.MAX_SLOTS }, (_, i) => valid(list[i]));
+    };
+    const slots = fill(save.slotsList);
+    const subSlots = fill(save.subSlotsList);
+    this.slotList = slots.map((s) => (s ? this.makeSlot(s) : null));
+    this.subSlotList = subSlots.map((s) => (s ? this.makeSlot(s) : null));
+    this.updateSlots();
+    this.save();
+    this.emitYou();
+  }
+
   /** 应用天赋等级(来自 UI,持久化在 localStorage) */
   applyTalents(t: Record<string, number>): void {
     this.talents = { ...t };

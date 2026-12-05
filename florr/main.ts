@@ -225,6 +225,7 @@ async function authAccount(name: string, password: string, register: boolean): P
     const remote = await fetchProfile();
     if (remote) {
       sim.applyCloudStats(remote);
+      if (remote.save) sim.applyCloudSave(remote.save);
       sim.setName(remote.name);
       ui.accountMsg(t('account.restored'));
     } else {
@@ -251,7 +252,7 @@ async function uploadStats(): Promise<void> {
   try {
     await syncStats({
       level: s.level, totalXp: s.totalXp, playSeconds: s.playSeconds, kills: s.kills,
-    });
+    }, sim.exportSave());
     ui.refreshCloudStatus();
     ui.toast(t('settings.syncOk'));
   } catch (e) {
@@ -266,6 +267,7 @@ async function restoreCloudProfile(): Promise<void> {
     const remote = await fetchProfile();
     if (remote) {
       sim.applyCloudStats(remote);
+      if (remote.save) sim.applyCloudSave(remote.save);
       sim.setName(remote.name);
     }
     cloudReady = true;
