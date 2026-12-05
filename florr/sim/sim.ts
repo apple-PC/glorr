@@ -878,19 +878,25 @@ export class LocalSim implements GameConn {
   private rollDrop(m: MobEnt): void {
     const def = getMob(m.defId);
     const cap = Math.min(m.rarity, C.MOB_MAX_DROP_RARITY);
+    // 掉落稀有度下限:不低于「花瓣自身最低稀有度」与「怪物稀有度-3」中的较大者
+    const floor = C.dropRarityFloor(m.rarity);
     const eligible = def.drops.filter((d) => getPetal(d[0]).minRarity <= cap);
     for (let attempt = 0; attempt < 3 && eligible.length; attempt++) {
       const wi = weightedPick(eligible.map((d) => d[1]));
       const petalId = eligible[wi][0];
       const pdef = getPetal(petalId);
+      const lo = Math.max(pdef.minRarity, floor);
+      // 该花瓣最低稀有度已高于本次掉落上限(极端保底场景)则跳过
+      if (lo > cap) continue;
       const w: number[] = [];
-      for (let r = pdef.minRarity; r <= cap; r++) w.push(cap - r + 1);
-      const rar = pdef.minRarity + weightedPick(w);
+      for (let r = lo; r <= cap; r++) w.push(cap - r + 1);
+      const rar = lo + weightedPick(w);
       this.spawnDrop(petalId, rar, m.x + rand(-24, 24), m.y + rand(-24, 24));
       return;
     }
-    // 保底:没有合法掉落表时给一片普通基础花瓣,确保击杀必有掉落
-    this.spawnDrop('basic', 0, m.x + rand(-24, 24), m.y + rand(-24, 24));
+    // 保底:没有合法掉落表时给一片基础花瓣,稀有度同样不低于下限
+    const fallbackRarity = Math.min(Math.max(floor, 0), C.MOB_MAX_DROP_RARITY);
+    this.spawnDrop('basic', fallbackRarity, m.x + rand(-24, 24), m.y + rand(-24, 24));
   }
 
   private spawnDrop(petalId: string, rarity: number, x: number, y: number): void {

@@ -134,6 +134,11 @@ export const MOB_DMG_MULT = [1, 3, 9, 27, 81, 243, 729, 2187, 6561];
 // 护甲:1 → 2 → 7 → 22 → 65 → 194 → 583(超级以上封顶)
 export const MOB_ARMOR_MULT = [1, 2, 7, 22, 65, 194, 583, 583, 583];
 export const MOB_MAX_DROP_RARITY = 6; // 怪物掉落花瓣最高究极
+/** 掉落稀有度下限:最低只能比怪物稀有度低 3 级(如 5 级怪最低掉 2 级花瓣) */
+export const MOB_DROP_RARITY_FLOOR_GAP = 3;
+export function dropRarityFloor(mobRarity: number): number {
+  return Math.max(0, Math.floor(mobRarity) - MOB_DROP_RARITY_FLOOR_GAP);
+}
 
 // ---------- 花园环形分区 ----------
 export interface RingDef {

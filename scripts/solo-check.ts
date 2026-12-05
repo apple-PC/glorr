@@ -279,6 +279,15 @@ async function main(): Promise<void> {
     const dropKilled = await cdp.eval(`window.__map.killFirstMob()`);
     const dropAfter = await cdp.eval(`window.__map.dropCount`) as number;
     allOk = check('击杀怪物必定掉落花瓣', dropKilled === true && dropAfter > dropBefore, `${dropBefore} → ${dropAfter}`) && allOk;
+
+    // 掉落稀有度下限:不低于怪物稀有度-3(多级抽样)
+    const dropFloor = (await cdp.eval(`window.__map.dropFloor(5)`)) as number;
+    const sampled = (await cdp.eval(`JSON.stringify([0,1,2,3,5,6,8].map((r) => ({ r, rar: window.__map.sampleDropRarities(r, 20) })))`)) as string;
+    const samples = JSON.parse(sampled) as { r: number; rar: number[] }[];
+    const floorViolations = samples.flatMap((s) => s.rar.filter((x) => x < Math.max(0, s.r - 3)).map((x) => `${s.r}→${x}`));
+    allOk = check('掉落稀有度下限=怪物稀有度-3',
+      dropFloor === 2 && floorViolations.length === 0 && samples.every((s) => s.rar.length > 0),
+      `floor(5)=${dropFloor}, 违规=${floorViolations.slice(0, 5).join(',') || '无'}`) && allOk;
     const webSafe = await cdp.eval(`window.__map.ownWebDoesNotSlow()`);
     allOk = check('自己的蛛网不黏自己', webSafe === true) && allOk;
 

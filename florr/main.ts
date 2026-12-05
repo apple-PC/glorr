@@ -1,6 +1,6 @@
 // 【装配层】只做组装:sim(唯一权威) + view(只读作画) + ui(只读 + 意图) + input
 // 重写契约:本文件不含任何玩法规则;规则一律在 sim/ 与 data/。
-import { INPUT_LATENCY, INPUT_LATENCY_MAX, INPUT_LATENCY_MIN, MAX_SLOTS, PLAYER, mobRadius, rarityName } from '@/data/rules';
+import { INPUT_LATENCY, INPUT_LATENCY_MAX, INPUT_LATENCY_MIN, MAX_SLOTS, PLAYER, dropRarityFloor, mobRadius, rarityName } from '@/data/rules';
 import { MOBS } from '@/data/mobs';
 import { MOB_TRAITS } from '@/data/catalog';
 import { getPetal, orbitRadius, rotationSpeed } from '@/data/petals';
@@ -696,6 +696,29 @@ g.__map = {
     core.killMob(first);
     return true;
   },
+  /** 自检钩子:采样某稀有度怪物多次掉落的稀有度,验证下限=怪物稀有度-3 */
+  sampleDropRarities(mobRarity: number, n = 24): number[] {
+    const core = sim as unknown as {
+      defId: string;
+      drops: Map<number, { rarity: number }>;
+      rollDrop(m: { defId: string; rarity: number; x: number; y: number }): void;
+    };
+    const oldIds = new Set(core.drops.keys());
+    const pendingDelete: number[] = [];
+    const fake = { defId: 'rock', rarity: mobRarity, x: 0, y: 0 };
+    for (let i = 0; i < n; i++) core.rollDrop(fake);
+    const out: number[] = [];
+    for (const [id, d] of core.drops) {
+      if (!oldIds.has(id)) {
+        out.push(d.rarity);
+        pendingDelete.push(id);
+      }
+    }
+    // 清掉本次采样生成的掉落,不影响后续断言
+    for (const id of pendingDelete) core.drops.delete(id);
+    return out;
+  },
+  dropFloor: dropRarityFloor,
   ownWebDoesNotSlow(): boolean {
     const core = sim as unknown as {
       x: number; y: number; time: number; slowUntil: number;
