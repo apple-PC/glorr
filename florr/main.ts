@@ -204,6 +204,19 @@ async function authAccount(name: string, password: string, register: boolean): P
     ui.accountMsg(t('account.cloudMissing'));
     return;
   }
+  // 前端先校验,避免把明显无效的密码/名称发给云端换来难懂的报错
+  if (name.length < 2 || name.length > 12) {
+    ui.accountMsg(t('account.nameRule'));
+    return;
+  }
+  if (/[^\w\u4e00-\u9fa5-]/.test(name)) {
+    ui.accountMsg(t('account.nameChars'));
+    return;
+  }
+  if (password.length < 6) {
+    ui.accountMsg(t('account.pwRule'));
+    return;
+  }
   const guestLevel = localGuestLevel(); // 会话写入前先记录游客进度
   try {
     const s = await cloudAuth(loadConfig(), name, password, register);

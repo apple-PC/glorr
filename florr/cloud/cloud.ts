@@ -90,8 +90,24 @@ function authEmail(name: string): string {
 function errText(r: Response, body: string, fallback: string): string {
   if (body) {
     try {
-      const j = JSON.parse(body) as { message?: string; error?: { message?: string }; error_description?: string };
-      return j.message || j.error?.message || j.error_description || fallback;
+      const j = JSON.parse(body) as {
+        message?: string; msg?: string; error_code?: string;
+        error?: { message?: string }; error_description?: string;
+      };
+      const raw = j.message || j.msg || j.error?.message || j.error_description || '';
+      // Supabase 鉴权错误是英文,翻译成友好中文;未识别的保留原文便于排查
+      const zh: Record<string, string> = {
+        weak_password: '密码太短，请至少 6 位',
+        user_already_exists: '该名称已被注册，请直接登录或换一个名称',
+        invalid_login_credentials: '账号或密码错误',
+        email_not_confirmed: '邮箱尚未确认，请联系管理员',
+        signup_disabled: '注册暂未开放',
+      };
+      if (j.error_code && zh[j.error_code]) return zh[j.error_code];
+      if (/at least 6 characters/i.test(raw)) return '密码太短，请至少 6 位';
+      if (/already registered/i.test(raw)) return '该名称已被注册，请直接登录或换一个名称';
+      if (/invalid login credentials/i.test(raw)) return '账号或密码错误';
+      return raw || fallback;
     } catch { /* 文本错误 */ }
   }
   return `${fallback}(${r.status})`;

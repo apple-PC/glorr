@@ -190,7 +190,7 @@ async function submit(): Promise<void> {
     setMsg('acc-msg', t('account.nameChars'), 'err');
     return;
   }
-  if (pw.length < 4) {
+  if (pw.length < 6) {
     setMsg('acc-msg', t('account.pwRule'), 'err');
     return;
   }

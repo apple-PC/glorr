@@ -204,6 +204,17 @@ async function main(): Promise<void> {
     allOk = check('点击注册标签切换按钮文案与高亮',
       afterTab?.active === true && afterTab.text !== beforeTab && /注册/.test(afterTab.text),
       JSON.stringify({ beforeTab, afterTab })) && allOk;
+    // 弱密码前端拦截:4 位密码直接提示"至少 6 位",不发云端请求
+    await cdp.eval(`(() => {
+      document.getElementById('acc-name').value='testweak';
+      document.getElementById('acc-pass').value='1234';
+      document.getElementById('acc-go').click();
+      return true;
+    })()`);
+    const weakMsg = await cdp.eval(`document.getElementById('acc-msg').textContent`) as string | null;
+    allOk = check('弱密码(4 位)被前端拦截并提示至少 6 位', /6 位/.test(weakMsg ?? ''), weakMsg ?? '') && allOk;
+    await cdp.eval(`document.getElementById('acc-msg').textContent=''`);
+
     // 游客引导按钮:切到注册/登录标签(用可见性判断元素存在)
     const guestBtns = await cdp.eval(`!!document.getElementById('guest-bind') && !!document.getElementById('guest-signup') && !!document.getElementById('guest-inherit')`);
     allOk = check('游客存档绑定/注册引导按钮存在', guestBtns === true) && allOk;
