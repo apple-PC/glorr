@@ -173,6 +173,8 @@ export class LocalSim implements GameConn {
   private xp = 0;
   private kills = 0;
   private slotList: (SlotState | null)[] = new Array(C.MAX_SLOTS).fill(null);
+  /** 副槽:与主槽等长,同样随等级解锁,不参与战斗(原版第二排花瓣) */
+  private subSlotList: (SlotState | null)[] = new Array(C.MAX_SLOTS).fill(null);
   private slots = 5;
   private inv: PetalInst[] = [];
   private dead = false;
@@ -246,10 +248,16 @@ export class LocalSim implements GameConn {
         });
         break;
       case 'equip':
-        this.equip(msg.uid, msg.slot);
+        this.equip(msg.uid, msg.slot, msg.row ?? 'main');
         break;
       case 'unequip':
-        this.unequip(msg.slot);
+        this.unequip(msg.slot, msg.row ?? 'main');
+        break;
+      case 'swapSlot':
+        this.swapSlot(msg.slot);
+        break;
+      case 'moveSlot':
+        this.moveSlot(msg.from, msg.to, msg.fromRow, msg.toRow);
         break;
       case 'drop':
         this.dropItem(msg.uid);
@@ -1100,25 +1108,75 @@ export class LocalSim implements GameConn {
 
   // ---------- 背包 / 装备 / 合成 ----------
 
-  private equip(uid: number, slot: number): void {
+  /** 取指定栏的槽数组(主/副) */
+  private rowList(row: 'main' | 'sub'): (SlotState | null)[] {
+    return row === 'sub' ? this.subSlotList : this.slotList;
+  }
+
+  /** 花瓣实例 → 槽运行态 */
+  private makeSlot(item: { id: string; rarity: number }): SlotState {
+    const def = getPetal(item.id);
+    const hp = petalMaxHp(def, item.rarity);
+    return { id: item.id, rarity: item.rarity, hp, maxHp: hp, hitCd: 0, reloadT: 0, broken: false, regenT: 0 };
+  }
+
+  /** 槽运行态 → 背包实例(被顶替/卸下的花瓣都进背包,不丢失) */
+  private slotToInv(s: SlotState): void {
+    this.inv.push({ uid: this.nextUid++, id: s.id, rarity: s.rarity });
+  }
+
+  /** 背包花瓣装备到指定栏的槽;槽里原有花瓣退回背包 */
+  private equip(uid: number, slot: number, row: 'main' | 'sub' = 'main'): void {
     if (slot < 0 || slot >= C.MAX_SLOTS || slot >= this.slots) return;
     const idx = this.inv.findIndex((it) => it.uid === uid);
     if (idx < 0) return;
+    const list = this.rowList(row);
     const item = this.inv.splice(idx, 1)[0];
-    const prev = this.slotList[slot];
-    const def = getPetal(item.id);
-    const hp = petalMaxHp(def, item.rarity);
-    this.slotList[slot] = { id: item.id, rarity: item.rarity, hp, maxHp: hp, hitCd: 0, reloadT: 0, broken: false, regenT: 0 };
-    if (prev) this.inv.push({ uid: this.nextUid++, id: prev.id, rarity: prev.rarity });
+    const prev = list[slot];
+    list[slot] = this.makeSlot(item);
+    if (prev) this.slotToInv(prev);
     this.updateSlots();
+    this.emitYou();
+    this.save();
   }
 
-  private unequip(slot: number): void {
+  /** 卸下指定栏的槽到背包(拖到槽外/丢弃格都用这条,不再掉到地上) */
+  private unequip(slot: number, row: 'main' | 'sub' = 'main'): void {
     if (slot < 0 || slot >= C.MAX_SLOTS) return;
-    const s = this.slotList[slot];
+    const list = this.rowList(row);
+    const s = list[slot];
     if (!s) return;
-    this.inv.push({ uid: this.nextUid++, id: s.id, rarity: s.rarity });
-    this.slotList[slot] = null;
+    this.slotToInv(s);
+    list[slot] = null;
+    this.emitYou();
+    this.save();
+  }
+
+  /** 主槽与副槽同位置交换(单击花瓣触发) */
+  private swapSlot(slot: number): void {
+    if (slot < 0 || slot >= this.slots || slot >= C.MAX_SLOTS) return;
+    const a = this.slotList[slot];
+    const b = this.subSlotList[slot];
+    if (!a && !b) return;
+    this.slotList[slot] = b;
+    this.subSlotList[slot] = a;
+    this.emitYou();
+    this.save();
+  }
+
+  /** 槽间移动:空目标=移动,占用=两片都进背包(副槽不可堆叠) */
+  private moveSlot(from: number, to: number, fromRow: 'main' | 'sub', toRow: 'main' | 'sub'): void {
+    if (from < 0 || from >= C.MAX_SLOTS || to < 0 || to >= C.MAX_SLOTS || to >= this.slots) return;
+    const src = this.rowList(fromRow);
+    const dst = this.rowList(toRow);
+    const s = src[from];
+    if (!s) return;
+    const prev = dst[to];
+    src[from] = null;
+    dst[to] = s;
+    if (prev) this.slotToInv(prev);
+    this.emitYou();
+    this.save();
   }
 
   private dropItem(uid: number): void {
@@ -1152,9 +1210,7 @@ export class LocalSim implements GameConn {
       if (this.slotList[i]) continue;
       if (this.inv.length === 0) break;
       const item = this.inv.shift()!;
-      const def = getPetal(item.id);
-      const hp = petalMaxHp(def, item.rarity);
-      this.slotList[i] = { id: item.id, rarity: item.rarity, hp, maxHp: hp, hitCd: 0, reloadT: 0, broken: false, regenT: 0 };
+      this.slotList[i] = this.makeSlot(item);
     }
   }
 
@@ -1166,18 +1222,19 @@ export class LocalSim implements GameConn {
   // ---------- 状态输出 ----------
 
   private emitYou(): void {
-    const slotList: (SlotWire | null)[] = this.slotList.map((s) => {
+    const wire = (s: SlotState | null): SlotWire | null => {
       if (!s) return null;
       const def = getPetal(s.id);
       if (s.broken) {
-        // 破碎:槽位保留,冷却期间显示再生进度(不用 null,否则 UI 分不清空槽与冷却中)
         const max = reloadFor(def);
         const cdPct = Math.max(0, Math.min(1, s.regenT / max));
         return { id: s.id, rarity: s.rarity, hpPct: 0, cdPct, broken: true } as SlotWire;
       }
       const cdPct = def.reload > 0 ? Math.max(0, Math.min(1, s.reloadT / def.reload)) : 0;
       return { id: s.id, rarity: s.rarity, hpPct: s.maxHp > 0 ? s.hp / s.maxHp : 0, cdPct } as SlotWire;
-    });
+    };
+    const slotList = this.slotList.map(wire);
+    const subSlotList = this.subSlotList.map(wire);
     const s: SelfState = {
       id: this.selfId,
       name: this.name,
@@ -1188,6 +1245,7 @@ export class LocalSim implements GameConn {
       maxHp: this.maxHp,
       slots: this.slots,
       slotList,
+      subSlotList,
       inv: this.inv.map((it) => ({ uid: it.uid, id: it.id, rarity: it.rarity })),
       dead: this.dead,
       kills: this.kills,
@@ -1292,6 +1350,7 @@ export class LocalSim implements GameConn {
           kills?: number;
           inv?: { id: string; rarity: number }[];
           slotsList?: ({ id: string; rarity: number } | null)[];
+          subSlotsList?: ({ id: string; rarity: number } | null)[];
         };
         this.level = Math.max(1, d.level ?? 1);
         this.xp = Math.max(0, d.xp ?? 0);
@@ -1302,17 +1361,20 @@ export class LocalSim implements GameConn {
         if (Array.isArray(d.slotsList)) {
           for (let i = 0; i < d.slotsList.length && i < C.MAX_SLOTS; i++) {
             const s = d.slotsList[i];
-            if (!s) continue;
-            const def = getPetal(s.id);
-            const hp = petalMaxHp(def, s.rarity);
-            this.slotList[i] = { id: s.id, rarity: s.rarity, hp, maxHp: hp, hitCd: 0, reloadT: 0, broken: false, regenT: 0 };
+            if (s) this.slotList[i] = this.makeSlot(s);
+          }
+        }
+        if (Array.isArray(d.subSlotsList)) {
+          for (let i = 0; i < d.subSlotsList.length && i < C.MAX_SLOTS; i++) {
+            const s = d.subSlotsList[i];
+            if (s) this.subSlotList[i] = this.makeSlot(s);
           }
         }
       }
     } catch {
       /* 存档损坏则从空白开始 */
     }
-    const empty = this.inv.length === 0 && this.slotList.every((s) => !s);
+    const empty = this.inv.length === 0 && this.slotList.every((s) => !s) && this.subSlotList.every((s) => !s);
     if (empty) {
       this.inv = C.START_KIT.map((id) => ({ uid: this.nextUid++, id, rarity: 0 }));
     }
@@ -1326,6 +1388,7 @@ export class LocalSim implements GameConn {
         kills: this.kills,
         inv: this.inv.map((it) => ({ id: it.id, rarity: it.rarity })),
         slotsList: this.slotList.map((s) => (s ? { id: s.id, rarity: s.rarity } : null)),
+        subSlotsList: this.subSlotList.map((s) => (s ? { id: s.id, rarity: s.rarity } : null)),
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     } catch {

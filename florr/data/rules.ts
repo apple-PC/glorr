@@ -95,7 +95,7 @@ export const PLAYER = {
   baseRotation: 1.9,   // 基础旋转速度 rad/s
   spawnInvuln: 2.0,    // 复活无敌秒数
   pickupRadius: 46,
-  invCap: 200,
+  invCap: 999, // 原版背包无硬性小上限:槽位放不下的花瓣都进背包
   xpBase: 10,
   xpPow: 1.45,
   deathDropAll: true,  // 死亡掉落全部携带花瓣

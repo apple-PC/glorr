@@ -1276,13 +1276,23 @@ html,body{
 .plvl{font-size:9px;}
 
 /* ---- 底部稀有度色槽 + 数字键(原版) ---- */
-#petalbar{bottom:6px;gap:4px;}
-#equiprow{gap:3px;}
-#invrow{gap:3px;flex-wrap:nowrap;}
+/* 原版上下两排:主槽 + 副槽(格数一致),下排标 [1]..[0] */
+#petalbar{bottom:6px;gap:3px;}
+#equiprow,#subrow{display:flex;gap:3px;justify-content:center;}
+#invrow{display:flex;gap:3px;flex-wrap:nowrap;}
 .eslot{
-  width:52px;height:52px;border-radius:4px;border:3px solid var(--o-ink);
+  width:48px;height:48px;border-radius:4px;border:3px solid var(--o-ink);
   box-shadow:inset 0 2px 0 rgba(255,255,255,.38),0 2px 0 rgba(0,0,0,.3);
 }
+/* 槽底色由 JS 按花瓣品质设置,这里只保留空槽底色 */
+.eslot:not([style*="background"]) { background:rgba(214,236,220,.24); }
+.eslot.sub .ename{font-size:10px;}
+.eslot.sub .hknum{top:auto;bottom:0;right:2px;font-size:9px;}
+/* 背包工具行:Stack 勾选 + 搜索 */
+#invtools{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+#invtools label{font-size:12px;color:#dff3e6;font-weight:700;white-space:nowrap;}
+#invtools input[type=checkbox]{width:15px;height:15px;accent-color:#4fd6e8;}
+#invtools #invsearch{flex:1;margin:0;}
 .eslot .ename{
   bottom:-2px;font-size:11px;font-weight:900;color:#fff;
   text-shadow:-1.5px -1.5px 0 #000,1.5px -1.5px 0 #000,-1.5px 1.5px 0 #000,1.5px 1.5px 0 #000,0 1.5px 0 #000;

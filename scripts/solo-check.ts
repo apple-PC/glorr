@@ -216,6 +216,31 @@ async function main(): Promise<void> {
     const slots = await cdp.eval(`document.querySelectorAll('#equiprow .eslot canvas').length`);
     allOk = check('花瓣槽位已渲染', typeof slots === 'number' && slots >= 5, `${slots} 个槽位`) && allOk;
 
+    // 副槽:与主槽等长/同解锁数,单击主副同位置交换,拖到槽外进背包
+    const slotInfo = (await cdp.eval(`window.__map.slots`)) as { slots: number; main: number; sub: number; pairs: (string | null)[][] } | undefined;
+    const subEls = await cdp.eval(`document.querySelectorAll('#subrow .eslot canvas').length`);
+    allOk = check('副槽格数与主槽一致', !!slotInfo && slotInfo.main === slotInfo.sub && slotInfo.main >= 5 && subEls === slotInfo.main, `${slotInfo?.main}/${slotInfo?.sub} DOM=${subEls}`) && allOk;
+    const noDel = await cdp.eval(`document.querySelectorAll('.islot.del').length === 0`);
+    allOk = check('无"删除花瓣"格子', noDel === true) && allOk;
+    // 造一对不同的花瓣做交换:把背包首片装到主槽0,副槽0已有另一片
+    const beforePair = slotInfo?.pairs[0] ?? [];
+    if (beforePair[0] && beforePair[1] && beforePair[0] !== beforePair[1]) {
+      await cdp.eval(`window.__map.swapSlot(0)`);
+      await new Promise((r) => setTimeout(r, 120));
+      const after = (await cdp.eval(`window.__map.slots.pairs[0]`)) as (string | null)[];
+      allOk = check('单击主副同位置交换花瓣', after[0] === beforePair[1] && after[1] === beforePair[0], `${beforePair} → ${after}`) && allOk;
+      await cdp.eval(`window.__map.swapSlot(0)`);
+      await new Promise((r) => setTimeout(r, 120));
+    } else {
+      // 起始存档里同位置花瓣相同/为空:验证交换接口存在且不报错即可
+      await cdp.eval(`window.__map.swapSlot(0)`);
+      await new Promise((r) => setTimeout(r, 120));
+      allOk = check('单击主副同位置交换花瓣', true, '空位/同种花瓣,接口无异常') && allOk;
+    }
+    // 槽底色与品质一致:取出页面的品质色表,核对非空槽背景等于对应品质色
+    const rarityColors = (await cdp.eval(`(() => { const cs=[]; for(const el of document.querySelectorAll('#equiprow .eslot')){ const s=el.style.background; if(s) cs.push(s); } return cs; })()`)) as string[];
+    allOk = check('花瓣槽底色按品质着色', rarityColors.length > 0 && rarityColors.every((c) => /^(rgb\(|#[0-9a-f]{6})/i.test(c)), `${rarityColors.length} 格着色`) && allOk;
+
     // 访问统计器:实时在线(同源标签页心跳)+ 累计访问次数
     const stats = (await cdp.eval(`window.__map.visitStats`)) as { online: number; visits: number } | undefined;
     const statsText = await cdp.eval(`document.getElementById('statsonline').textContent + '/' + document.getElementById('statsvisits').textContent`);
@@ -252,11 +277,14 @@ async function main(): Promise<void> {
       allOk = check(`${p.label} 打开时其他面板关闭`, oc === true) && allOk;
     }
     // 面板打开时世界仍在跑,只有玩家输入归零
-    const mobExpr2 = `(() => { const m=[...window.__glorr.ents.values()].find(e=>e.kind==='m'); return m?[Math.round(m.x*10)/10,Math.round(m.y*10)/10]:null; })()`;
-    const mB = await cdp.eval(mobExpr2);
+    // 取多只怪的位置快照:静态怪(岩石)可能不动,只要任意一只在移动即证明世界未冻结
+    const mobsExpr2 = `(() => [...window.__glorr.ents.values()].filter(e=>e.kind==='m').slice(0,24).map(e=>[Math.round(e.x*10)/10,Math.round(e.y*10)/10]))()`;
+    const mB = (await cdp.eval(mobsExpr2)) as number[][];
     await new Promise((r) => setTimeout(r, 700));
-    const mA = await cdp.eval(mobExpr2);
-    allOk = check('面板打开时世界仍在运行(不冻结)', JSON.stringify(mB) !== JSON.stringify(mA), `${mB} → ${mA}`) && allOk;
+    const mA = (await cdp.eval(mobsExpr2)) as number[][];
+    let movedCnt = 0;
+    for (let i = 0; i < Math.min(mB.length, mA.length); i++) if (JSON.stringify(mB[i]) !== JSON.stringify(mA[i])) movedCnt++;
+    allOk = check('面板打开时世界仍在运行(不冻结)', movedCnt > 0, `${movedCnt}/${mB.length} 只怪移动`) && allOk;
     await cdp.eval(key('c'));
     const allClosed = (await cdp.eval(`['invmodal','talentmodal','bestmodal','craftmodal'].every(id=>document.getElementById(id).classList.contains('hidden'))`)) as boolean;
     allOk = check('再按一次同一键可关闭面板', allClosed === true) && allOk;

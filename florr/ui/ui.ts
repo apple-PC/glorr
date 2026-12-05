@@ -10,8 +10,10 @@ import { rotationSpeed } from '@/data/petals';
 import { TAU } from '@/sim/math';
 
 export interface UiCallbacks {
-  onEquip(uid: number, slot: number): void;
-  onUnequip(slot: number): void;
+  onEquip(uid: number, slot: number, row?: 'main' | 'sub'): void;
+  onUnequip(slot: number, row?: 'main' | 'sub'): void;
+  onSwapSlot(slot: number): void;
+  onMoveSlot(from: number, to: number, fromRow: 'main' | 'sub', toRow: 'main' | 'sub'): void;
   onDrop(uid: number): void;
   onCraft(id: string, rarity: number): void;
   onRespawn(): void;
@@ -51,7 +53,9 @@ export class Ui {
   private invEntries: InvEntry[] = [];
   private invSig = '';
   private slotSig = '';
-  private drag: { uid: number; slot: number; moved: boolean } | null = null;
+  private subSig = '';
+  /** 拖拽来源:uid=背包, slot=主槽, sub=副槽 */
+  private drag: { uid: number; slot: number; sub: number; moved: boolean } | null = null;
   private playerSig = '';
   private hudAvatarDrawn = false;
   /** M 键切换小地图刷怪分区 */
@@ -60,9 +64,12 @@ export class Ui {
   // DOM
   private hud = document.getElementById('hud')!;
   private equipRow = document.getElementById('equiprow')!;
+  private subRow = document.getElementById('subrow')!;
   private invRow = document.getElementById('invrow')!;
   private slotEls: HTMLDivElement[] = [];
   private slotCanvases: HTMLCanvasElement[] = [];
+  private subEls: HTMLDivElement[] = [];
+  private subCanvases: HTMLCanvasElement[] = [];
   private playerList = document.getElementById('playerlist')!;
   private chatLog = document.getElementById('chatlog')!;
   private chatInput = document.getElementById('chatinput') as HTMLInputElement;
@@ -94,6 +101,7 @@ export class Ui {
 
   private buildEquipSlots(): void {
     this.equipRow.innerHTML = '';
+    this.subRow.innerHTML = '';
     for (let i = 0; i < MAX_SLOTS; i++) {
       const slot = document.createElement('div');
       slot.className = 'eslot locked';
@@ -118,6 +126,32 @@ export class Ui {
       this.equipRow.appendChild(slot);
       this.slotEls.push(slot);
       this.slotCanvases.push(cv);
+
+      // 副槽:同结构,数据属性 row=sub,数字键标注 [1]..[0]
+      const sub = document.createElement('div');
+      sub.className = 'eslot locked sub';
+      sub.dataset.slot = String(i);
+      sub.dataset.row = 'sub';
+      const scv = document.createElement('canvas');
+      scv.width = 44;
+      scv.height = 44;
+      scv.style.width = '44px';
+      scv.style.height = '44px';
+      const slabel = document.createElement('span');
+      slabel.className = 'ename';
+      const shk = document.createElement('span');
+      shk.className = 'hknum';
+      shk.textContent = i < 9 ? `[${i + 1}]` : i === 9 ? '[0]' : '';
+      const soverlay = document.createElement('div');
+      soverlay.className = 'cdoverlay';
+      const sdur = document.createElement('div');
+      sdur.className = 'dur';
+      const sdurFill = document.createElement('div');
+      sdur.appendChild(sdurFill);
+      sub.append(scv, slabel, shk, soverlay, sdur);
+      this.subRow.appendChild(sub);
+      this.subEls.push(sub);
+      this.subCanvases.push(scv);
     }
   }
 
@@ -330,16 +364,13 @@ export class Ui {
     }
   }
 
-  // ---------- 拖拽(背包热键栏 ⇄ 装备槽,拖到世界丢弃) ----------
+  // ---------- 拖拽(背包 ⇄ 主槽/副槽;拖到槽外进背包;单击主副同位置交换) ----------
 
   private bindDrag(): void {
     window.addEventListener('pointermove', (e) => {
       if (!this.drag) return;
       this.drag.moved = true;
       this.moveGhost(e.clientX, e.clientY);
-      const under = document.elementFromPoint(e.clientX, e.clientY);
-      const delEl = under?.closest('.islot.del') as HTMLElement | null;
-      for (const d of document.querySelectorAll('.islot.del')) d.classList.toggle('hot', d === delEl);
     });
 
     window.addEventListener('pointerup', (e) => {
@@ -347,50 +378,49 @@ export class Ui {
       const drag = this.drag;
       const under = document.elementFromPoint(e.clientX, e.clientY);
       const slotEl = under?.closest('.eslot') as HTMLElement | null;
-      const delEl = under?.closest('.islot.del') as HTMLElement | null;
+      const targetRow: 'main' | 'sub' | null = slotEl ? (slotEl.dataset.row === 'sub' ? 'sub' : 'main') : null;
+      const targetSlot = slotEl ? Number(slotEl.dataset.slot) : -1;
+      const slots = this.self?.slots ?? 0;
 
-      if (delEl && drag.uid >= 0) {
-        this.cb.onDrop(drag.uid);
-      } else if (delEl && drag.slot >= 0) {
-        this.cb.onUnequip(drag.slot);
-      } else if (drag.uid >= 0) {
-        if (slotEl) {
-          const slot = Number(slotEl.dataset.slot);
-          if (slot < (this.self?.slots ?? 0)) this.cb.onEquip(drag.uid, slot);
-        } else if (under === document.getElementById('game')) {
-          // 拖到世界 = 丢弃
-          this.cb.onDrop(drag.uid);
+      if (drag.uid >= 0) {
+        // 来源:背包花瓣
+        if (slotEl && targetSlot >= 0 && targetSlot < slots) {
+          this.cb.onEquip(drag.uid, targetSlot, targetRow ?? 'main');
         }
-      } else if (drag.slot >= 0) {
-        // 拖已装备花瓣:点一下或拖出 = 卸下
-        if (!drag.moved || !slotEl || under === document.getElementById('game')) {
-          this.cb.onUnequip(drag.slot);
+        // 拖到槽外(世界/面板空白)不做丢弃:花瓣留在背包
+      } else if (drag.slot >= 0 || drag.sub >= 0) {
+        const fromRow: 'main' | 'sub' = drag.sub >= 0 ? 'sub' : 'main';
+        const fromSlot = drag.sub >= 0 ? drag.sub : drag.slot;
+        if (!drag.moved) {
+          // 单击:总与另一栏同位置交换(另一栏为空=花瓣移过去,不涉及背包)
+          this.cb.onSwapSlot(fromSlot);
+        } else if (slotEl && targetSlot >= 0 && targetSlot < slots) {
+          // 拖到槽:跨槽移动(同格同栏等于没动)
+          if (!(fromSlot === targetSlot && fromRow === targetRow)) {
+            this.cb.onMoveSlot(fromSlot, targetSlot, fromRow, targetRow ?? 'main');
+          }
+        } else {
+          // 拖到槽外:进背包(不掉到地上)
+          this.cb.onUnequip(fromSlot, fromRow);
         }
       }
       this.endDrag();
     });
 
-    // 装备槽:按下开始拖动
-    this.equipRow.addEventListener('pointerdown', (e) => {
-      const slotEl = (e.target as HTMLElement).closest('.eslot') as HTMLElement | null;
-      if (!slotEl || !this.self) return;
-      const idx = Number(slotEl.dataset.slot);
-      if (idx >= this.self.slots || !this.self.slotList[idx]) return;
-      e.preventDefault();
-      this.drag = { uid: -1, slot: idx, moved: false };
-      this.ghost.classList.remove('hidden');
-      this.moveGhost(e.clientX, e.clientY);
-    });
+    // 主槽按下
+    this.equipRow.addEventListener('pointerdown', (e) => this.slotPointerDown(e, 'main'));
+    // 副槽按下
+    this.subRow.addEventListener('pointerdown', (e) => this.slotPointerDown(e, 'sub'));
 
     // 背包热键栏:按下开始拖动 / 点击装备
     this.invRow.addEventListener('pointerdown', (e) => {
       const el = (e.target as HTMLElement).closest('.islot') as HTMLElement | null;
-      if (!el) return;
+      if (!el || el.classList.contains('del')) return;
       const idx = Number(el.dataset.idx);
       const entry = this.invEntries[idx];
       if (!entry || entry.uids.length === 0) return;
       e.preventDefault();
-      this.drag = { uid: entry.uids[0], slot: -1, moved: false };
+      this.drag = { uid: entry.uids[0], slot: -1, sub: -1, moved: false };
       this.ghost.classList.remove('hidden');
       this.moveGhost(e.clientX, e.clientY);
     });
@@ -403,13 +433,26 @@ export class Ui {
     });
   }
 
+  private slotPointerDown(e: PointerEvent, row: 'main' | 'sub'): void {
+    const slotEl = (e.target as HTMLElement).closest('.eslot') as HTMLElement | null;
+    if (!slotEl || !this.self) return;
+    const idx = Number(slotEl.dataset.slot);
+    const list = row === 'sub' ? this.self.subSlotList : this.self.slotList;
+    if (idx >= this.self.slots || !list[idx]) return;
+    e.preventDefault();
+    this.drag = { uid: -1, slot: row === 'main' ? idx : -1, sub: row === 'sub' ? idx : -1, moved: false };
+    this.ghost.classList.remove('hidden');
+    this.moveGhost(e.clientX, e.clientY);
+  }
+
   private moveGhost(x: number, y: number): void {
     if (!this.drag) return;
     let inst: { id: string; rarity: number } | null = null;
     if (this.drag.uid >= 0 && this.self) {
       inst = this.self.inv.find((it) => it.uid === this.drag!.uid) ?? null;
-    } else if (this.drag.slot >= 0 && this.self) {
-      const s = this.self.slotList[this.drag.slot];
+    } else if (this.self) {
+      const s = this.drag.sub >= 0 ? this.self.subSlotList[this.drag.sub]
+        : this.drag.slot >= 0 ? this.self.slotList[this.drag.slot] : null;
       inst = s ? { id: s.id, rarity: s.rarity } : null;
     }
     if (!inst) return;
@@ -601,49 +644,61 @@ export class Ui {
     const first = !this.self;
     this.self = self;
 
-    // 装备槽图标/稀有度底色/花瓣名
+    // 装备槽:主槽 + 副槽,底色与花瓣品质一致(原版规则)
     const sig = self.slotList.map((s) => (s ? `${s.id}:${s.rarity}` : '-')).join(',');
-    if (sig !== this.slotSig || first) {
-      const prev = this.slotSig.split(',');
-      this.slotSig = sig;
-      const curr = sig.split(',');
-      for (let i = 0; i < MAX_SLOTS; i++) {
-        const cv = this.slotCanvases[i];
-        const c = cv.getContext('2d')!;
-        c.clearRect(0, 0, cv.width, cv.height);
-        const el = this.slotEls[i];
-        const label = el.querySelector('.ename') as HTMLElement;
-        const s = self.slotList[i];
-        if (s) {
-          drawPetalIcon(c, s.id, 22, 21, 15, s.rarity);
-          // 原版底部槽位统一青色卡片,稀有度靠图标与槽底文字区分
-          el.style.background = 'linear-gradient(180deg,#4fd6e8,#2ba7c4 60%,#1d87a8)';
-          // 槽底显示稀有度名称,不混英文
-          label.textContent = rarityName(s.rarity);
-          el.title = `${getPetal(s.id).name} · ${rarityName(s.rarity)}(${Math.round(s.hpPct * 100)}% 耐久)`;
-          if (prev[i] !== curr[i] && !el.classList.contains('pop')) {
-            el.classList.remove('pop');
-            void el.offsetWidth;
-            el.classList.add('pop');
-            window.setTimeout(() => el.classList.remove('pop'), 240);
+    const subSig = self.subSlotList.map((s) => (s ? `${s.id}:${s.rarity}` : '-')).join(',');
+    const paintSlots = (
+      list: (typeof self.slotList),
+      els: HTMLDivElement[],
+      canvases: HTMLCanvasElement[],
+      prevSig: string,
+      currSig: string,
+      row: 'main' | 'sub',
+    ) => {
+      if (currSig !== prevSig || first) {
+        const prev = prevSig.split(',');
+        const curr = currSig.split(',');
+        for (let i = 0; i < MAX_SLOTS; i++) {
+          const cv = canvases[i];
+          const c = cv.getContext('2d')!;
+          c.clearRect(0, 0, cv.width, cv.height);
+          const el = els[i];
+          const label = el.querySelector('.ename') as HTMLElement;
+          const s = list[i];
+          if (s) {
+            drawPetalIcon(c, s.id, 22, 21, 15, s.rarity);
+            // 底色与品质一致:用稀有度主色,不统一青色
+            const col = RARITY_COLORS[s.rarity] ?? '#8a8f95';
+            el.style.background = col;
+            label.textContent = getPetal(s.id).name;
+            el.title = `${getPetal(s.id).name} · ${rarityName(s.rarity)}(${Math.round(s.hpPct * 100)}% 耐久) · 单击与另一栏同位置交换`;
+            if (prev[i] !== curr[i] && !el.classList.contains('pop')) {
+              el.classList.remove('pop');
+              void el.offsetWidth;
+              el.classList.add('pop');
+              window.setTimeout(() => el.classList.remove('pop'), 240);
+            }
+          } else {
+            el.style.background = '';
+            label.textContent = '';
+            el.title = '';
           }
-        } else {
-          el.style.background = '';
-          label.textContent = '';
-          el.title = '';
         }
       }
-    }
-    for (let i = 0; i < MAX_SLOTS; i++) {
-      const el = this.slotEls[i];
-      const locked = i >= self.slots;
-      el.classList.toggle('locked', locked);
-      const s = self.slotList[i];
-      el.classList.toggle('broken', !!s?.broken);
-      const durFill = el.querySelector('.dur > div') as HTMLDivElement;
-      durFill.style.width = s ? `${Math.max(0, s.hpPct) * 100}%` : '0%';
-      durFill.style.background = s && s.hpPct < 0.4 ? '#e05252' : '#6fdc6f';
-    }
+      for (let i = 0; i < MAX_SLOTS; i++) {
+        const el = els[i];
+        el.classList.toggle('locked', i >= self.slots);
+        const s = list[i];
+        el.classList.toggle('broken', !!s?.broken);
+        const durFill = el.querySelector('.dur > div') as HTMLDivElement;
+        durFill.style.width = s ? `${Math.max(0, s.hpPct) * 100}%` : '0%';
+        durFill.style.background = s && s.hpPct < 0.4 ? '#e05252' : '#6fdc6f';
+      }
+    };
+    paintSlots(self.slotList, this.slotEls, this.slotCanvases, this.slotSig, sig, 'main');
+    paintSlots(self.subSlotList, this.subEls, this.subCanvases, this.subSig, subSig, 'sub');
+    this.slotSig = sig;
+    this.subSig = subSig;
 
     // 背包热键栏(按 花瓣+稀有度 聚合)
     const invSig = self.inv.map((it) => `${it.id}:${it.rarity}:${it.uid}`).join(',');
@@ -715,14 +770,7 @@ export class Ui {
       el.title = `${getPetal(entry.id).name}·${rarityName(entry.rarity)} ×${entry.uids.length}(点击装备)`;
       this.invRow.appendChild(el);
     });
-    // 丢弃槽(红褐色,florr 背包最右侧)
-    const del = document.createElement('div');
-    del.className = 'islot del';
-    del.dataset.del = '1';
-    del.title = '拖到这里丢弃';
-    del.innerHTML =
-      '<svg viewBox="0 0 24 24"><path d="M9 3h6l1 2h4v2H4V5h4l1-2zm-3 6h12l-1 12H7L6 9zm3 2v8h2v-8H9zm4 0v8h2v-8h-2z"/></svg>';
-    this.invRow.appendChild(del);
+    // 原版没有"删除花瓣"格子:拖到槽外即回背包,不再提供丢弃入口
   }
 
   /** 热键/点击背包条目:装备到第一个空槽,满了放第 0 格 */
@@ -738,12 +786,17 @@ export class Ui {
   tickSlots(): void {
     if (!this.self) return;
     for (let i = 0; i < MAX_SLOTS; i++) {
-      const s = this.self.slotList[i];
-      const overlay = this.slotEls[i].querySelector('.cdoverlay') as HTMLDivElement;
-      if (s && s.cdPct > 0.001) {
-        overlay.style.background = `conic-gradient(rgba(0,0,0,0.52) ${s.cdPct * 360}deg, transparent 0deg)`;
-      } else if (overlay.style.background) {
-        overlay.style.background = '';
+      for (const row of [
+        { list: this.self.slotList, els: this.slotEls },
+        { list: this.self.subSlotList, els: this.subEls },
+      ]) {
+        const s = row.list[i];
+        const overlay = row.els[i].querySelector('.cdoverlay') as HTMLDivElement;
+        if (s && s.cdPct > 0.001) {
+          overlay.style.background = `conic-gradient(rgba(0,0,0,0.52) ${s.cdPct * 360}deg, transparent 0deg)`;
+        } else if (overlay.style.background) {
+          overlay.style.background = '';
+        }
       }
     }
     this.drawRotGauge();
@@ -1024,7 +1077,16 @@ export class Ui {
         n.className = 'n';
         n.textContent = String(count);
         cell.append(cv, pname, prar, n);
-        cell.title = `${getPetal(id).name}·${rarityName(r)} ×${count}(点击装备)`;
+        cell.title = `${getPetal(id).name}·${rarityName(r)} ×${count}(点击装备 / 拖到主槽或副槽)`;
+        // 背包面板内花瓣也可直接拖到底部主/副槽
+        cell.addEventListener('pointerdown', (e) => {
+          const it = this.self?.inv.find((x) => x.id === id && x.rarity === r);
+          if (!it) return;
+          e.preventDefault();
+          this.drag = { uid: it.uid, slot: -1, sub: -1, moved: false };
+          this.ghost.classList.remove('hidden');
+          this.moveGhost(e.clientX, e.clientY);
+        });
         cell.addEventListener('click', () => this.equipById(id, r));
         rows.appendChild(cell);
       }

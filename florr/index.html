@@ -50,6 +50,7 @@
 
     <div id="petalbar">
       <div id="equiprow"></div>
+      <div id="subrow"></div>
       <div id="invrow"></div>
     </div>
 
@@ -90,7 +91,7 @@
     <div class="fpanel">
       <div class="fhead"><span>背包</span><span class="fsub" id="invcount">0 片</span><button class="fclose" data-close="invmodal">✕</button></div>
       <div class="fbody">
-        <input id="invsearch" maxlength="16" placeholder="拖动花瓣进行装备" autocomplete="off" />
+        <div id="invtools"><label><input type="checkbox" id="invstack" /> 堆叠</label><input id="invsearch" maxlength="16" placeholder="拖动花瓣进行装备" autocomplete="off" /></div>
         <div id="invgrid"></div>
       </div>
     </div>

@@ -7,8 +7,10 @@ export type ClientMsg =
   | { t: 'whoami'; token: string }             // 用 token 恢复会话(不进入游戏)
   | { t: 'join'; token: string }               // 携带账号 token 进入游戏
   | { t: 'in'; x: number; y: number; expand?: number } // 移动输入方向 + 姿态(-1 收拢防御 / 0 常态 / +1 张开攻击)
-  | { t: 'equip'; uid: number; slot: number }  // 背包花瓣 → 槽位(占用则交换)
-  | { t: 'unequip'; slot: number }             // 槽位 → 背包
+  | { t: 'equip'; uid: number; slot: number; row?: 'main' | 'sub' } // 背包花瓣 → 主/副槽(占用则进背包)
+  | { t: 'unequip'; slot: number; row?: 'main' | 'sub' }            // 主/副槽 → 背包
+  | { t: 'swapSlot'; slot: number }            // 主槽与副槽同位置交换
+  | { t: 'moveSlot'; from: number; to: number; fromRow: 'main' | 'sub'; toRow: 'main' | 'sub' } // 槽间移动
   | { t: 'moveInv'; from: number; to: number } // 背包内移动
   | { t: 'craft'; id: string; rarity: number } // 5 合 1 合成
   | { t: 'drop'; uid: number }                 // 丢弃背包花瓣

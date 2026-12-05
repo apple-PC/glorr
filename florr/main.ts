@@ -74,8 +74,10 @@ const accountBg = new MenuBg(document.getElementById('accountbg') as HTMLCanvasE
 sim.onFloat = (x, y, text, color) => renderer.addFloat(x, y, text, color);
 
 const ui = new Ui(sim, {
-  onEquip: (uid, slot) => sim.send({ t: 'equip', uid, slot }),
-  onUnequip: (slot) => sim.send({ t: 'unequip', slot }),
+  onEquip: (uid, slot, row) => sim.send({ t: 'equip', uid, slot, row }),
+  onUnequip: (slot, row) => sim.send({ t: 'unequip', slot, row }),
+  onSwapSlot: (slot) => sim.send({ t: 'swapSlot', slot }),
+  onMoveSlot: (from, to, fromRow, toRow) => sim.send({ t: 'moveSlot', from, to, fromRow, toRow }),
   onDrop: (uid) => sim.send({ t: 'drop', uid }),
   onCraft: (id, rarity) => sim.send({ t: 'craft', id, rarity }),
   onRespawn: () => sim.send({ t: 'respawn' }),
@@ -430,6 +432,17 @@ g.__map = {
   observedLatency: sim.lastLatencyMs,
   get minimapZones() { return ui.isMinimapZones(); },
   get mapId() { return sim.mapId; },
+  get slots() {
+    const s = sim.self;
+    return {
+      slots: s?.slots ?? 0,
+      main: s?.slotList.length ?? 0,
+      sub: s?.subSlotList.length ?? 0,
+      // 主/副槽同位置花瓣 id,用于验证交换
+      pairs: (s?.slotList ?? []).map((m, i) => [m?.id ?? null, s?.subSlotList[i]?.id ?? null]),
+    };
+  },
+  swapSlot: (i: number) => sim.send({ t: 'swapSlot', slot: i }),
   get visitStats() { return { online: visitStats.online, visits: visitStats.visits }; },
   maps: MAPS.map((m) => ({ id: m.id, name: m.name, half: m.half, portals: m.portals.length, zones: m.zones.length })),
   switchMap: (id: string) => sim.switchMap(id),

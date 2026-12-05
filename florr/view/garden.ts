@@ -1,6 +1,6 @@
 // glorr 花园静态底图:一次性把草地/湖泊/圆石/装饰/传送门烘焙到离屏画布
 // 运行时每帧只 blit 该画布(按可视区域自动裁剪) + 叠加水波动画
-import { BIOMES, BOULDERS, GARDEN_HALF, LAKE, MAZE, MAZE_CELL, MAZE_N, PORTALS, mapData } from '@/sim/geometry';
+import { BOULDERS, GARDEN_HALF, LAKE, PORTALS, mapData, type ObstacleKind } from '@/sim/geometry';
 import { TAU } from '@/sim/math';
 
 const S = 0.6; // 世界->画布缩放(6400 世界单位 -> 3840 画布像素)
@@ -17,90 +17,99 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function buildGrassTile(): HTMLCanvasElement {
+/**
+ * 原版所有地图共用同一张循环贴图:纯色底 + 稀疏三角/圆点。
+ * 这里生成透明纹理层,叠加在各地图自己的 ground 色调之上 —— 不同世界只是底色不同。
+ */
+function buildTerrainTile(): HTMLCanvasElement {
   const tile = document.createElement('canvas');
-  tile.width = 128;
-  tile.height = 128;
+  tile.width = 256;
+  tile.height = 256;
   const c = tile.getContext('2d')!;
-  c.fillStyle = '#46a35c';
-  c.fillRect(0, 0, 128, 128);
   const rng = mulberry32(1234);
-  for (let i = 0; i < 1500; i++) {
-    const x = rng() * 128;
-    const y = rng() * 128;
-    const v = (rng() * 30) | 0;
-    const light = rng() > 0.5;
-    c.fillStyle = light ? `rgba(${70 + v},${170 + v},${96 + v},0.5)` : `rgba(${40 + (v >> 1)},${130 + (v >> 1)},${70 + (v >> 1)},0.45)`;
-    c.fillRect(x, y, 2, 2);
-  }
-  for (let i = 0; i < 130; i++) {
-    const x = rng() * 128;
-    const y = rng() * 128;
-    const h = 4 + rng() * 6;
-    c.strokeStyle = `rgba(${30 + (rng() * 20) | 0},${120 + (rng() * 30) | 0},${60 + (rng() * 20) | 0},0.5)`;
-    c.lineWidth = 1;
+  // 稀疏浅色三角(原版草地图标)
+  for (let i = 0; i < 26; i++) {
+    const x = rng() * 256;
+    const y = rng() * 256;
+    const s = 6 + rng() * 12;
+    c.fillStyle = 'rgba(255,255,255,0.075)';
     c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(x - 1.5, y - h);
-    c.moveTo(x, y);
-    c.lineTo(x + 1.5, y - h * 0.8);
-    c.stroke();
+    c.moveTo(x, y - s);
+    c.lineTo(x + s, y + s * 0.7);
+    c.lineTo(x - s, y + s * 0.7);
+    c.closePath();
+    c.fill();
+  }
+  // 稀疏圆点
+  for (let i = 0; i < 34; i++) {
+    const x = rng() * 256;
+    const y = rng() * 256;
+    c.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.045)';
+    c.beginPath();
+    c.arc(x, y, 1.2 + rng() * 2.2, 0, TAU);
+    c.fill();
   }
   return tile;
 }
 
-function drawLumpyRock(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, tint: number): void {
-  const rng = mulberry32(((x * 73856093) ^ (y * 19349663)) >>> 0);
-  // 落地阴影
-  ctx.fillStyle = 'rgba(0,0,0,0.26)';
-  ctx.beginPath();
-  ctx.ellipse(x + r * 0.14, y + r * 0.26, r * 1.12, r * 0.92, 0, 0, TAU);
-  ctx.fill();
-  // 不规则石体(更多、偏移更大的瓣,形成棱角)
-  const base = 152 - tint;
-  const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.34, r * 0.12, x, y, r * 1.15);
-  g.addColorStop(0, `rgb(${base + 54},${base + 52},${base + 48})`);
-  g.addColorStop(0.55, `rgb(${base + 2},${base},${base - 4})`);
-  g.addColorStop(1, `rgb(${base - 56},${base - 58},${base - 62})`);
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  const lobes = 6 + ((rng() * 4) | 0);
-  for (let i = 0; i < lobes; i++) {
-    const a = (i / lobes) * TAU + rng() * 0.6;
-    const d = r * (0.18 + rng() * 0.36);
-    ctx.moveTo(x + Math.cos(a) * (d + r * 0.6) + 1, y + Math.sin(a) * (d + r * 0.6));
-    ctx.ellipse(x + Math.cos(a) * d, y + Math.sin(a) * d, r * (0.5 + rng() * 0.42), r * (0.46 + rng() * 0.42), a, 0, TAU);
-  }
-  ctx.fill();
-  // 深色描边(定义石体边缘,避免发糊)
-  ctx.strokeStyle = 'rgba(20,20,22,0.5)';
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  // 多条裂纹(加深对比)
-  ctx.strokeStyle = 'rgba(22,22,24,0.55)';
-  ctx.lineWidth = 1.8;
-  const cracks = 2 + ((rng() * 3) | 0);
-  for (let c = 0; c < cracks; c++) {
-    const ca = rng() * TAU;
-    let px = x - Math.cos(ca) * r * 0.5;
-    let py = y - Math.sin(ca) * r * 0.5;
+/** 规整障碍:土块 / 城墙 / 沙岩 / 岩石,绘制与碰撞共用同一矩形 */
+function drawObstacle(
+  ctx: CanvasRenderingContext2D,
+  x: number, y: number, r: number,
+  kind: ObstacleKind, tint: number,
+): void {
+  const w = r * 2;
+  const left = x - r;
+  const top = y - r;
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.fillRect(left + 3, top + 4, w, w);
+  if (kind === 'wall') {
+    // 城墙:灰色砖块 + 砖缝
+    ctx.fillStyle = `rgb(${112 - tint},${116 - tint},${120 - tint})`;
+    ctx.fillRect(left, top, w, w);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(left, top, w, 3);
+    ctx.strokeStyle = 'rgba(20,24,28,0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(left, top, w, w);
     ctx.beginPath();
-    ctx.moveTo(px, py);
-    const segs = 3 + ((rng() * 3) | 0);
-    for (let s = 0; s < segs; s++) {
-      const na = ca + (rng() - 0.5) * 1.4;
-      const len = r * (0.18 + rng() * 0.22);
-      px += Math.cos(na) * len;
-      py += Math.sin(na) * len;
-      ctx.lineTo(px, py);
-    }
+    ctx.moveTo(left, top + w / 2);
+    ctx.lineTo(left + w, top + w / 2);
+    ctx.moveTo(left + w / 2, top);
+    ctx.lineTo(left + w / 2, top + w / 2);
     ctx.stroke();
+  } else if (kind === 'sandstone') {
+    ctx.fillStyle = `rgb(${214 - tint},${190 - tint},${132 - tint})`;
+    ctx.fillRect(left, top, w, w);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(left, top, w, 4);
+    ctx.strokeStyle = 'rgba(120,84,38,0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(left, top, w, w);
+    ctx.beginPath();
+    ctx.moveTo(left + w * 0.28, top);
+    ctx.lineTo(left + w * 0.28, top + w);
+    ctx.stroke();
+  } else if (kind === 'dirt') {
+    ctx.fillStyle = `rgb(${126 - tint},${92 - tint},${58 - tint})`;
+    ctx.fillRect(left, top, w, w);
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.fillRect(left, top, w, 3);
+    ctx.strokeStyle = 'rgba(48,30,16,0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(left, top, w, w);
+    const d = mulberry32(((x * 73856093) ^ (y * 19349663)) >>> 0);
+    ctx.fillStyle = 'rgba(70,48,26,0.45)';
+    for (let i = 0; i < 5; i++) ctx.fillRect(left + d() * (w - 6), top + d() * (w - 6), 3, 3);
+  } else {
+    ctx.fillStyle = `rgb(${146 - tint},${150 - tint},${154 - tint})`;
+    ctx.fillRect(left, top, w, w);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(left, top, w, 3);
+    ctx.strokeStyle = 'rgba(24,28,32,0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(left, top, w, w);
   }
-  // 顶部高光
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  ctx.beginPath();
-  ctx.ellipse(x - r * 0.3, y - r * 0.34, r * 0.42, r * 0.24, 0, 0, TAU);
-  ctx.fill();
 }
 
 function build(mapId = 'garden'): HTMLCanvasElement {
@@ -118,94 +127,13 @@ function build(mapId = 'garden'): HTMLCanvasElement {
   const toY = (wy: number) => (wy + H) * S;
   const toR = (w: number) => w * S;
 
-  // 草地底色
-  ctx.fillStyle = '#46a35c';
+  // 世界底色:每张地图色调不同,但贴图完全相同(原版做法)
+  ctx.fillStyle = map.ground;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // 原版花园迷宫墙在草斑/草纹理之后绘制(见 drawMazeWalls),避免被不透明纹理盖住形成"空气墙"
-
-  // 大块明暗草斑(不规则斑块,打破均匀感)
-  const prng = mulberry32(2025);
-  for (let i = 0; i < 60; i++) {
-    const wx = (prng() * 2 - 1) * (H - 200);
-    const wy = (prng() * 2 - 1) * (H - 200);
-    const rr = (240 + prng() * 340) * S;
-    const light = prng() > 0.5;
-    const g = ctx.createRadialGradient(toX(wx), toY(wy), 0, toX(wx), toY(wy), rr);
-    if (light) {
-      g.addColorStop(0, 'rgba(120,200,120,0.16)');
-    } else {
-      g.addColorStop(0, 'rgba(28,105,52,0.18)');
-    }
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    // 用多个重叠圆拼出不规则斑形
-    const blobN = 5 + ((prng() * 4) | 0);
-    ctx.beginPath();
-    for (let b = 0; b < blobN; b++) {
-      const a = prng() * TAU;
-      const d = prng() * rr * 0.55;
-      const br = rr * (0.4 + prng() * 0.5);
-      ctx.moveTo(toX(wx) + Math.cos(a) * d + br, toY(wy) + Math.sin(a) * d);
-      ctx.arc(toX(wx) + Math.cos(a) * d, toY(wy) + Math.sin(a) * d, br, 0, TAU);
-    }
-    ctx.fill();
-  }
-
-  // 细草纹理
-  const pattern = ctx.createPattern(buildGrassTile(), 'repeat')!;
+  // 共用循环贴图:稀疏三角 + 圆点,叠加在底色上
+  const pattern = ctx.createPattern(buildTerrainTile(), 'repeat')!;
   ctx.fillStyle = pattern;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // 原版花园迷宫墙:深绿区域(小地图中对应黑色),通道保留亮绿
-  // 必须在草斑/草纹理之后绘制,否则会被不透明纹理盖住形成"空气墙"
-  if (mapId === 'garden') {
-    const mcell = MAZE_CELL * S;
-    ctx.fillStyle = '#1c5e31';
-    for (let gy = 0; gy < MAZE_N; gy++) {
-      for (let gx = 0; gx < MAZE_N; gx++) {
-        if (MAZE[gy * MAZE_N + gx] === 1) {
-          ctx.fillRect(gx * mcell, gy * mcell, mcell + 1, mcell + 1);
-        }
-      }
-    }
-    // 墙顶亮边:让墙体有厚度感
-    ctx.fillStyle = 'rgba(255,255,255,0.10)';
-    for (let gy = 0; gy < MAZE_N; gy++) {
-      for (let gx = 0; gx < MAZE_N; gx++) {
-        if (MAZE[gy * MAZE_N + gx] === 1 && (gy === 0 || MAZE[(gy - 1) * MAZE_N + gx] === 0)) {
-          ctx.fillRect(gx * mcell, gy * mcell, mcell + 1, Math.max(2, 6 * S));
-        }
-      }
-    }
-  }
-
-  // 分层刷怪区色带 + 边界环
-  const zones = [
-    { r: 1750, col: 'rgba(150,230,150,0.12)' }, // 中心安全
-    { r: 2450, col: 'rgba(210,225,120,0.10)' }, // 中圈
-    { r: 3120, col: 'rgba(120,150,205,0.12)' }, // 外圈
-  ];
-  for (const z of zones) {
-    const g = ctx.createRadialGradient(toX(0), toY(0), 0, toX(0), toY(0), toR(z.r));
-    g.addColorStop(0, z.col);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
-  for (const z of zones) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(toX(0), toY(0), toR(z.r), toR(z.r), 0, 0, TAU);
-    ctx.stroke();
-  }
-
-  // 世界边缘暗角
-  const edge = ctx.createRadialGradient(toX(0), toY(0), toR(2600), toX(0), toY(0), toR(3300));
-  edge.addColorStop(0, 'rgba(0,0,0,0)');
-  edge.addColorStop(1, 'rgba(10,25,8,0.38)');
-  ctx.fillStyle = edge;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   // ---------- 湖泊 ----------
@@ -380,9 +308,9 @@ function build(mapId = 'garden'): HTMLCanvasElement {
     ctx.fill();
   }
 
-  // ---------- 圆石 ----------
+  // ---------- 规整障碍(土/城墙/沙岩,与碰撞矩形一致) ----------
   for (const b of BOULDERS) {
-    drawLumpyRock(ctx, toX(b.x), toY(b.y), toR(b.r), b.tint);
+    drawObstacle(ctx, toX(b.x), toY(b.y), toR(b.r), b.kind, b.tint);
   }
 
   // ---------- 传送门 ----------

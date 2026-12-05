@@ -37,6 +37,8 @@ export interface SelfState {
   maxHp: number;
   slots: number;
   slotList: (SlotWire | null)[];
+  /** 副槽:与主槽等长、同解锁数,不参与战斗,仅交换/备用 */
+  subSlotList: (SlotWire | null)[];
   inv: PetalInst[];
   dead: boolean;
   kills: number;

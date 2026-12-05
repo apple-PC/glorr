@@ -26,40 +26,47 @@ export interface Ellipse {
 }
 export const LAKE: Ellipse = { x: 0, y: 0, rx: 1000, ry: 760 };
 
-// ---------- 圆石障碍(不可行走) ----------
+// ---------- 规整障碍(不可行走):土 / 城墙 / 沙岩 ----------
+// 原版地图的障碍是规整方块/砖墙,不是随机圆石;碰撞与贴图共用同一矩形。
+export type ObstacleKind = 'dirt' | 'wall' | 'sandstone' | 'rock';
 export interface Boulder {
   x: number;
   y: number;
+  /** 半边长(轴对齐正方形),碰撞与绘制共用 */
   r: number;
-  /** 主色调微调,让石头不呆板 */
+  kind: ObstacleKind;
+  /** 主色调微调 */
   tint: number;
 }
+
+/** 按地图主题挑选障碍材质(pick 由确定性 rng 提供) */
+function kindFor(seed: number, pick: number): ObstacleKind {
+  const kinds: ObstacleKind[] = seed === 0x9e3779b9
+    ? ['dirt', 'wall', 'dirt', 'sandstone']
+    : seed === 0x51de5e ? ['sandstone', 'sandstone', 'wall']
+    : seed === 0x0cea11 ? ['rock', 'wall', 'rock']
+    : seed === 0x1dea11 ? ['dirt', 'wall', 'dirt']
+    : ['wall', 'rock', 'wall'];
+  return kinds[pick % kinds.length];
+}
+
 export const BOULDERS: Boulder[] = (() => {
   const rng = mulberry32(0x9e3779b9);
   const list: Boulder[] = [];
   const margin = 240; // 离世界边界的距离
   let guard = 0;
-  while (list.length < 30 && guard++ < 4000) {
-    // 在除湖泊外的区域随机放一个簇中心
-    const ang = rng() * Math.PI * 2;
-    const dist = 700 + rng() * (GARDEN_HALF - margin - 900);
-    const cx = Math.cos(ang) * dist;
-    const cy = Math.sin(ang) * dist;
-    // 避开湖泊
-    const ln = (cx / LAKE.rx) ** 2 + (cy / LAKE.ry) ** 2;
-    if (ln < 1.18) continue;
-    // 避开出生点附近
-    if (Math.hypot(cx - 0, cy - 1500) < 760) continue;
-    const clusterN = 2 + Math.floor(rng() * 4);
-    for (let i = 0; i < clusterN; i++) {
-      const oa = rng() * Math.PI * 2;
-      const od = rng() * 95;
-      const bx = cx + Math.cos(oa) * od;
-      const by = cy + Math.sin(oa) * od;
-      const br = 34 + rng() * 52;
-      if (bx < -GARDEN_HALF + margin || bx > GARDEN_HALF - margin) continue;
-      if (by < -GARDEN_HALF + margin || by > GARDEN_HALF - margin) continue;
-      list.push({ x: bx, y: by, r: br, tint: (rng() * 24) | 0 });
+  // 规整网格布局(格距 340),摆成稀疏的土块/城墙段,空间利用率远高于随机圆石
+  const step = 340;
+  for (let gy = -8; gy <= 8; gy++) {
+    for (let gx = -8; gx <= 8; gx++) {
+      if (rng() > 0.2) continue; // 仅 20% 网格有障碍 → 开阔
+      const bx = gx * step + (rng() - 0.5) * 26;
+      const by = gy * step + (rng() - 0.5) * 26;
+      if (Math.hypot(bx, by - 1500) < 760) continue;
+      const ln = (bx / LAKE.rx) ** 2 + (by / LAKE.ry) ** 2;
+      if (ln < 1.18) continue;
+      const half = 34 + rng() * 34;
+      list.push({ x: bx, y: by, r: half, kind: kindFor(0x9e3779b9, list.length), tint: (rng() * 20) | 0 });
     }
   }
   return list;
@@ -74,8 +81,7 @@ export function blocked(x: number, y: number, r: number, mapId?: string): boolea
   const rocks = m ? m.boulders : BOULDERS;
   // 世界边界(隐形墙)
   if (x - r < -H || x + r > H || y - r < -H || y + r > H) return true;
-  // 花园迷宫墙(原版小地图的黑色区域)
-  if (!m && mazeWall(x, y)) return true;
+  // 原版花园无迷宫墙:空间全部可用,障碍只有规整方块与湖泊
   // 湖泊(椭圆,按半径外扩做近似碰撞)
   if (lake) {
     const nx = (x - lake.x) / (lake.rx + r);
@@ -279,16 +285,21 @@ export function randomSpawnPoint(zoneId?: string, mapId?: string): { x: number; 
 }
 
 // ---------- 多地图注册(花园/沙漠/海洋/下水道/工厂) ----------
-function makeRocks(seed: number, half: number, lake: Ellipse | null, count: number, avoid: [number, number]): Boulder[] {
+function makeRocks(seed: number, half: number, lake: Ellipse | null, _count: number, avoid: [number, number]): Boulder[] {
   const rng = mulberry32(seed);
   const out: Boulder[] = [];
-  let guard = 0;
-  while (out.length < count && guard++ < 4000) {
-    const x = (rng() * 2 - 1) * (half - 280);
-    const y = (rng() * 2 - 1) * (half - 280);
-    if (Math.hypot(x - avoid[0], y - avoid[1]) < 480) continue;
-    if (lake && ((x - lake.x) / (lake.rx + 130)) ** 2 + ((y - lake.y) / (lake.ry + 130)) ** 2 < 1) continue;
-    out.push({ x, y, r: 36 + rng() * 66, tint: (rng() * 24) | 0 });
+  // 与其他地图同一套规整网格贴图,只换材质与密度(世界色调由 map.ground 决定)
+  const step = 330;
+  const cells = Math.floor((half - 260) / step);
+  for (let gy = -cells; gy <= cells; gy++) {
+    for (let gx = -cells; gx <= cells; gx++) {
+      if (rng() > 0.17) continue;
+      const x = gx * step + (rng() - 0.5) * 24;
+      const y = gy * step + (rng() - 0.5) * 24;
+      if (Math.hypot(x - avoid[0], y - avoid[1]) < 480) continue;
+      if (lake && ((x - lake.x) / (lake.rx + 130)) ** 2 + ((y - lake.y) / (lake.ry + 130)) ** 2 < 1) continue;
+      out.push({ x, y, r: 30 + rng() * 38, kind: kindFor(seed, out.length), tint: (rng() * 20) | 0 });
+    }
   }
   return out;
 }

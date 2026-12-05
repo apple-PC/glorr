@@ -6,11 +6,11 @@
   <title>glorr — 社区共创花瓣对战</title>
   <meta name="description" content="glorr:开源社区共创的 Florr 式多人实时花瓣对战游戏" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%23ffd94d'/><circle cx='16' cy='6' r='5' fill='%23ff8fb3'/><circle cx='16' cy='26' r='5' fill='%23ff8fb3'/><circle cx='6' cy='16' r='5' fill='%23ff8fb3'/><circle cx='26' cy='16' r='5' fill='%23ff8fb3'/></svg>" />
-  <script type="module" crossorigin src="./assets/index-DlvafbD5.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/rules-BhM4PY_j.js">
-  <link rel="modulepreload" crossorigin href="./assets/petals-oAL5Zuvf.js">
+  <script type="module" crossorigin src="./assets/index-qrn-NepV.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/rules-CJqiCVVQ.js">
+  <link rel="modulepreload" crossorigin href="./assets/petals-tPlN-tXN.js">
   <link rel="modulepreload" crossorigin href="./assets/servers-DQAy1D5A.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-BbTMpoiy.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-DrXcJOW0.css">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -54,6 +54,7 @@
 
     <div id="petalbar">
       <div id="equiprow"></div>
+      <div id="subrow"></div>
       <div id="invrow"></div>
     </div>
 
@@ -94,7 +95,7 @@
     <div class="fpanel">
       <div class="fhead"><span>背包</span><span class="fsub" id="invcount">0 片</span><button class="fclose" data-close="invmodal">✕</button></div>
       <div class="fbody">
-        <input id="invsearch" maxlength="16" placeholder="拖动花瓣进行装备" autocomplete="off" />
+        <div id="invtools"><label><input type="checkbox" id="invstack" /> 堆叠</label><input id="invsearch" maxlength="16" placeholder="拖动花瓣进行装备" autocomplete="off" /></div>
         <div id="invgrid"></div>
       </div>
     </div>
