@@ -17,6 +17,7 @@ import { MenuBg } from '@/view/menu';
 import { Ui } from '@/ui/ui';
 import { applyI18n, lang, onLangChange, setLang, t } from '@/i18n';
 import { cloudAuth, isConfigured, loadConfig, loadSession, syncStats } from '@/cloud/cloud';
+import { loadSettings, onSettingsChange, saveSettings, type Settings } from '@/settings';
 
 // ---------------------------------------------------------------------------
 // 组装
@@ -61,8 +62,9 @@ const visitStats = (() => {
 })();
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const ctx = canvas.getContext('2d')!;
-const dpr = Math.min(2, window.devicePixelRatio || 1);
+const settings: Settings = loadSettings();
+/** 高画质关闭时按 1 倍像素比渲染 */
+let dpr = settings.hqp ? Math.min(2, window.devicePixelRatio || 1) : 1;
 
 applyI18n();
 
@@ -101,6 +103,77 @@ const ui = new Ui(sim, {
 
 sim.onMapChange = (_id, name) => ui.toast(t('map.enter', { name: mapName(_id, name) }));
 
+// ---------------------------------------------------------------------------
+// 玩家设置:读档 → 应用到各子系统 → 绑定设置面板控件 → 持久化
+// ---------------------------------------------------------------------------
+let autoSync = true;
+
+function applySettings(s: Settings): void {
+  input.mouseMovement = s.mouseMovement;
+  input.invertAttack = s.invertAttack;
+  input.invertDefend = s.invertDefend;
+  renderer.showDamage = s.damageCounter;
+  renderer.hideSpecialFx = s.hideSpecialPetalEffects;
+  renderer.smoothTextures = s.entityTextureQuality !== '256';
+  sfx.setMusic(s.music);
+  const nextDpr = s.hqp ? Math.min(2, window.devicePixelRatio || 1) : 1;
+  if (nextDpr !== dpr) { dpr = nextDpr; resize(); }
+  const moveSelect = document.getElementById('moveselect') as HTMLSelectElement | null;
+  if (moveSelect) moveSelect.value = s.mouseMovement ? 'mouse' : 'arrows';
+  const framePanel = document.getElementById('serverpanel');
+  if (framePanel) framePanel.style.display = s.showFrameDiagnostics ? '' : 'none';
+}
+
+function bindSettings(): void {
+  const check = (id: string, key: keyof Settings) => {
+    const el = document.getElementById(id) as HTMLInputElement | null;
+    if (!el) return;
+    el.checked = settings[key] as boolean;
+    el.addEventListener('change', () => {
+      (settings as unknown as Record<string, unknown>)[key] = el.checked;
+      saveSettings(settings);
+    });
+  };
+  check('musictoggle', 'music');
+  check('hqptoggle', 'hqp');
+  check('damagetoggle', 'damageCounter');
+  check('fxreducetoggle', 'hideSpecialPetalEffects');
+  check('framecheck', 'showFrameDiagnostics');
+  check('inverttoggle', 'invertAttack');
+  check('invertdeftoggle', 'invertDefend');
+  const mouseEl = document.getElementById('mousemovetoggle') as HTMLInputElement | null;
+  if (mouseEl) {
+    mouseEl.checked = settings.mouseMovement;
+    mouseEl.addEventListener('change', () => {
+      settings.mouseMovement = mouseEl.checked;
+      saveSettings(settings);
+    });
+  }
+  const moveSelect = document.getElementById('moveselect') as HTMLSelectElement | null;
+  if (moveSelect) {
+    moveSelect.value = settings.mouseMovement ? 'mouse' : 'arrows';
+    moveSelect.addEventListener('change', () => {
+      settings.mouseMovement = moveSelect.value === 'mouse';
+      saveSettings(settings);
+    });
+  }
+  const texSelect = document.getElementById('textureselect') as HTMLSelectElement | null;
+  if (texSelect) {
+    texSelect.value = settings.entityTextureQuality;
+    texSelect.addEventListener('change', () => {
+      settings.entityTextureQuality = texSelect.value as Settings['entityTextureQuality'];
+      saveSettings(settings);
+    });
+  }
+  const syncEl = document.getElementById('synctoggle') as HTMLInputElement | null;
+  if (syncEl) {
+    syncEl.addEventListener('change', () => { autoSync = syncEl.checked; });
+  }
+  onSettingsChange(applySettings);
+  applySettings(settings);
+}
+bindSettings();
+
 /** 地图名双语:数据表里的中文名作为 zh,英文 id 首字母大写作为 en */
 function mapName(id: string, fallback: string): string {
   return lang() === 'en' ? t(`map.${id}`) !== `map.${id}` ? t(`map.${id}`) : fallback : fallback;
@@ -118,7 +191,8 @@ async function authAccount(name: string, password: string, register: boolean): P
     ui.setAccountChip(s.name, sim.self?.level ?? 1, sim.self?.kills ?? 0);
     ui.accountMsg(t(register ? 'account.registerOk' : 'account.loginOk'));
     ui.refreshCloudStatus();
-    window.setTimeout(() => ui.hideAccount(), 400);
+    // 登录/注册成功后进入游戏主页(地图选择),不再停在空白屏
+    window.setTimeout(() => enterMenu(), 400);
   } catch (e) {
     ui.accountMsg(t('account.cloudError', { msg: e instanceof Error ? e.message : String(e) }));
   }
@@ -232,7 +306,9 @@ let startMap: MapId | null = null;
 window.setTimeout(() => {
   ui.hideLoading();
   sfx.ensure();
-  enterMenu();
+  // 启动先到登录页:已有云端会话则自动登录进主页,否则等玩家手动登录/注册
+  if (loadSession()) enterMenu();
+  else ui.showAccount();
 }, 500);
 
 window.addEventListener('resize', () => { menuBg.resize(); accountBg.resize(); resize(); });
@@ -356,10 +432,14 @@ function quitToMenu(): void {
   ui.toast(t('menu.quitToast'));
 }
 
-/** 姿态:右键/Shift 收拢防御(-1),左键/空格 张开攻击(+1),否则常态 */
+/** 姿态:右键/Shift 收拢防御(-1),左键/空格 张开攻击(+1),否则常态。支持反转攻击/防御按钮 */
 function currentStance(): -1 | 0 | 1 {
-  if (input.mouseRight || input.isDown('shift')) return -1;
-  if (input.mouseLeft || input.isDown(' ')) return 1;
+  const left = input.mouseLeft;
+  const right = input.mouseRight;
+  const attack = (input.invertAttack ? right : left) || input.isDown(' ');
+  const defend = (input.invertDefend ? left : right) || input.isDown('shift');
+  if (defend) return -1;
+  if (attack) return 1;
   return 0;
 }
 
@@ -405,9 +485,9 @@ function frame(): void {
   lastT = now;
   if (!running) return;
 
-  // 云端战绩每 60 秒同步一次;不阻塞模拟,失败只提示
+  // 云端战绩每 60 秒同步一次(可在设置里关闭);不阻塞模拟,失败只提示
   cloudSyncAcc += dt;
-  if (cloudSyncAcc >= 60) {
+  if (autoSync && cloudSyncAcc >= 60) {
     cloudSyncAcc = 0;
     void uploadStats();
   }
@@ -461,10 +541,14 @@ function frame(): void {
   }
 
   particles.update(dt);
-  renderer.draw(ctx, dpr, camera, sim, {
+  const selfView = {
     x: self.x, y: self.y, ang: self.ang, pointerAng: self.pointerAng, pointerLen: self.pointerLen, mapId: sim.mapId,
     hpPct: self.hpPct, invuln: self.invuln, slotAngles: self.slotAngles,
-  }, now / 1000, particles);
+  };
+  renderer.drawWorld(dpr, camera, selfView, now / 1000);
+  renderer.drawEntitiesLayer(dpr, camera, sim, selfView, now / 1000, particles);
+  renderer.drawPanel(dpr);
+  renderer.drawTooltip(dpr, camera);
   ui.tickSlots();
 
   minimapAcc += dt;
@@ -558,6 +642,8 @@ g.__map = {
     return s ? { level: s.level, totalXp: s.totalXp, playSeconds: s.playSeconds, kills: s.kills } : null;
   },
   quit: quitToMenu,
+  /** 自检钩子:未登录时跳过登录页进入主页(仅端到端验证用) */
+  enterMenu: () => enterMenu(),
   /** 自检钩子:验证击杀必有掉落、自己的蛛网不减速自己 */
   get dropCount() { return (sim as unknown as { drops: Map<number, unknown> }).drops.size; },
   killFirstMob(): boolean {

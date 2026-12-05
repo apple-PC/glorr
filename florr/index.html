@@ -9,7 +9,13 @@
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <canvas id="game"></canvas>
+  <div id="game-surface" aria-label="游戏画面">
+    <canvas id="game"></canvas>
+    <canvas id="entityCanvas" aria-hidden="true"></canvas>
+  </div>
+  <!-- 面板/提示层放在 game-surface 外,避开 HUD 的 z-index 上下文 -->
+  <canvas id="panelCanvas" aria-hidden="true"></canvas>
+  <canvas id="tooltipCanvas" aria-hidden="true"></canvas>
 
   <!-- ============ 游玩 HUD ============ -->
   <div id="hud" class="hidden">
@@ -166,24 +172,25 @@
       </div>
       <div class="sgroup" data-tab="game" data-i18n="settings.server">服务器</div>
       <div id="serverlist" data-tab="game"></div>
-      <div class="sgroup" data-tab="game" data-i18n="common.sound">音效</div>
+      <div class="sgroup" data-tab="game" data-i18n="settings.audio">音频</div>
       <label class="scheck" data-tab="game"><input type="checkbox" id="soundtoggle" checked /> <span data-i18n="settings.soundOn">开启音效</span></label>
+      <label class="scheck" data-tab="game"><input type="checkbox" id="musictoggle" /> <span data-i18n="settings.musicOn">开启音乐</span></label>
       <div class="sgroup" data-tab="game" data-i18n="settings.tab.game">游戏</div>
-      <label class="scheck" data-tab="game"><input type="checkbox" /> <span data-i18n="settings.autoTeam">自动加入队伍</span></label>
-      <label class="scheck" data-tab="game"><input type="checkbox" checked /> <span data-i18n="settings.teamInvite">接收小队邀请</span></label>
-      <label class="scheck" data-tab="game"><input type="checkbox" /> <span data-i18n="settings.hidePetals">隐藏其他人的花瓣</span></label>
-      <label class="scheck" data-tab="game"><input type="checkbox" /> <span data-i18n="settings.autoEquip">自动装备掉落物</span></label>
+      <label class="scheck" data-tab="game"><input type="checkbox" id="synctoggle" /> <span data-i18n="settings.autoSync">上传战绩到排行榜</span></label>
+      <label class="scheck" data-tab="game"><input type="checkbox" id="framecheck" checked /> <span data-i18n="settings.showFrameDiagnostics">显示帧诊断信息</span></label>
       <div class="sgroup" data-tab="graphics" data-i18n="settings.graphics">画面</div>
-      <label class="srow-field" data-tab="graphics"><span data-i18n="settings.quality">画质</span><select><option data-i18n="settings.quality.smooth">流畅</option><option selected data-i18n="settings.quality.normal">标准</option><option data-i18n="settings.quality.fine">精细</option></select></label>
-      <label class="scheck" data-tab="graphics"><input type="checkbox" checked /> <span data-i18n="settings.trails">显示花瓣轨迹</span></label>
-      <label class="scheck" data-tab="graphics"><input type="checkbox" /> <span data-i18n="settings.reduceFx">减少粒子效果</span></label>
+      <label class="scheck" data-tab="graphics"><input type="checkbox" id="hqptoggle" checked /> <span data-i18n="settings.hqp">高画质渲染</span></label>
+      <label class="srow-field" data-tab="graphics"><span data-i18n="settings.textureQuality">纹理画质</span><select id="textureselect"><option value="auto" selected data-i18n="settings.texture.auto">自动</option><option value="256" data-i18n="settings.texture.low">低</option><option value="512" data-i18n="settings.texture.normal">标准</option><option value="sdf" data-i18n="settings.texture.high">较高</option></select></label>
+      <label class="scheck" data-tab="graphics"><input type="checkbox" id="damagetoggle" checked /> <span data-i18n="settings.damageCounter">显示伤害数字</span></label>
+      <label class="scheck" data-tab="graphics"><input type="checkbox" id="fxreducetoggle" /> <span data-i18n="settings.hideSpecialPetalEffects">隐藏特殊花瓣特效</span></label>
+      <label class="scheck" data-tab="graphics"><input type="checkbox" id="trailtoggle" checked /> <span data-i18n="settings.trails">显示花瓣轨迹</span></label>
       <div class="sgroup" data-tab="controls" data-i18n="settings.controls">控制</div>
-      <label class="srow-field" data-tab="controls"><span data-i18n="settings.move">移动</span><select><option selected data-i18n="settings.move.mouse">鼠标跟随</option><option data-i18n="settings.move.arrows">方向键</option></select></label>
-      <label class="scheck" data-tab="controls"><input type="checkbox" checked /> <span data-i18n="settings.leftAttack">左键展开攻击</span></label>
-      <label class="scheck" data-tab="controls"><input type="checkbox" checked /> <span data-i18n="settings.rightDefend">右键收拢防御</span></label>
+      <label class="scheck" data-tab="controls"><input type="checkbox" id="mousemovetoggle" checked /> <span data-i18n="settings.mouseMovement">鼠标移动</span></label>
+      <label class="srow-field" data-tab="controls"><span data-i18n="settings.move">移动</span><select id="moveselect"><option value="mouse" selected data-i18n="settings.move.mouse">鼠标跟随</option><option value="arrows" data-i18n="settings.move.arrows">方向键</option></select></label>
+      <label class="scheck" data-tab="controls"><input type="checkbox" id="inverttoggle" /> <span data-i18n="settings.invertAttack">反转攻击按钮</span></label>
+      <label class="scheck" data-tab="controls"><input type="checkbox" id="invertdeftoggle" /> <span data-i18n="settings.invertDefend">反转防御按钮</span></label>
       <div class="sgroup" data-tab="other" data-i18n="settings.langRegion">语言与区服</div>
       <label class="srow-field" data-tab="other"><span data-i18n="settings.language">语言</span><select id="langselect"><option value="zh" selected data-i18n="settings.lang.zh">简体中文</option><option value="en" data-i18n="settings.lang.en">English</option></select></label>
-      <label class="srow-field" data-tab="other"><span data-i18n="settings.region">区服</span><select><option selected data-i18n="settings.region.cn">国服</option><option data-i18n="settings.region.global">国际服</option></select></label>
       <div class="sgroup" data-tab="other" data-i18n="settings.other">其他</div>
       <label class="scheck" data-tab="other"><input type="checkbox" /> <span data-i18n="settings.fps">显示帧率</span></label>
     </div>

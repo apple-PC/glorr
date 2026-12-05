@@ -187,8 +187,14 @@ async function main(): Promise<void> {
   let allOk = true;
   try {
     console.log(`\n[solo-check] 页面 ${PAGE}`);
-    // 单机应跳过账号屏,直接进菜单
-    allOk = check('单机直接进入主菜单', await waitFor(cdp, `!document.getElementById('menuscreen').classList.contains('hidden')`, 10000)) && allOk;
+    // 启动先进登录页:无本地会话时显示 accountscreen,不直接进菜单
+    const loginShown = await waitFor(cdp, `!document.getElementById('accountscreen').classList.contains('hidden')`, 10000);
+    allOk = check('启动进入登录页(未登录不进游戏)', loginShown === true) && allOk;
+    const menuHiddenAtBoot = await cdp.eval(`document.getElementById('menuscreen').classList.contains('hidden')`);
+    allOk = check('启动时主菜单隐藏', menuHiddenAtBoot === true) && allOk;
+    // 自检用调试钩子跳过登录页进入主页(真实流程见登录成功回调)
+    await cdp.eval(`window.__map.enterMenu()`);
+    allOk = check('进入地图选择主页', await waitFor(cdp, `!document.getElementById('menuscreen').classList.contains('hidden')`, 5000)) && allOk;
     const solo = await cdp.eval(`window.__glorr && window.__glorr.solo === true`);
     allOk = check('运行于单机模式(LocalSim)', solo === true) && allOk;
 
@@ -306,6 +312,31 @@ async function main(): Promise<void> {
     allOk = check('设置标签页齐全(游戏/图像/控制/其他 4 个)', panels?.tabs === 4, `${panels?.tabs} 个`) && allOk;
     allOk = check('Q/E/R 天赋按钮已删除', panels?.noTalentBar === true) && allOk;
     allOk = check('左下三键为 Z/X/C 背包天赋合成', panels?.abilityKeys?.replace(/[\[\]]/g, '') === 'ZXC' && panels?.abilityVisible === true, panels?.abilityKeys) && allOk;
+
+    // Thoita 式设置项:操作/画面/音频全部落地并持久化
+    const settingShape = (await cdp.eval(`({
+      controls: ['mousemovetoggle','inverttoggle','invertdeftoggle'].every((id) => !!document.getElementById(id)),
+      visuals: ['hqptoggle','textureselect','damagetoggle','fxreducetoggle'].every((id) => !!document.getElementById(id)),
+      audio: ['soundtoggle','musictoggle'].every((id) => !!document.getElementById(id)),
+      stored: !!localStorage.getItem('glorr.settings'),
+    })`)) as { controls: boolean; visuals: boolean; audio: boolean; stored: boolean } | null;
+    allOk = check('设置项含操作/画面/音频三组(对齐 Thoita)', settingShape?.controls === true && settingShape?.visuals === true && settingShape?.audio === true, JSON.stringify(settingShape)) && allOk;
+    await cdp.eval(`(() => { const el=document.getElementById('damagetoggle'); el.checked=false; el.dispatchEvent(new Event('change',{bubbles:true})); return true; })()`);
+    const persisted = await cdp.eval(`(() => { try { return JSON.parse(localStorage.getItem('glorr.settings')||'{}').damageCounter === false; } catch { return false; } })()`);
+    allOk = check('设置项更改写入 localStorage', persisted === true) && allOk;
+    await cdp.eval(`(() => { const el=document.getElementById('damagetoggle'); el.checked=true; el.dispatchEvent(new Event('change',{bubbles:true})); return true; })()`);
+
+    // 四层 Canvas:世界/实体/面板/提示,面板与提示在 game-surface 外
+    const canvasShape = (await cdp.eval(`(() => {
+      const g=document.getElementById('game'), e=document.getElementById('entityCanvas'), p=document.getElementById('panelCanvas'), t=document.getElementById('tooltipCanvas');
+      const surface=document.getElementById('game-surface');
+      return {
+        all: !!(g&&e&&p&&t),
+        surfaceHas: surface?.contains(g) && surface?.contains(e) && !surface?.contains(p) && !surface?.contains(t),
+        sized: [g,e,p,t].every((c)=>c && c.width>0 && c.height>0),
+      };
+    })()`)) as { all: boolean; surfaceHas: boolean; sized: boolean } | null;
+    allOk = check('渲染拆为四层 Canvas 且面板层在 game-surface 外', canvasShape?.all === true && canvasShape?.surfaceHas === true && canvasShape?.sized === true, JSON.stringify(canvasShape)) && allOk;
 
     // 中英文切换(设置 → 其他 → 语言)
     const zhTab = await cdp.eval(`document.querySelector('#settingsmodal .stab[data-tab="game"]').textContent`);
@@ -657,6 +688,8 @@ async function main(): Promise<void> {
     await new Promise((r) => setTimeout(r, 800));
     const accForm = await cdp.eval(`!!document.getElementById('acc-go') && !document.getElementById('gh-push') && !document.getElementById('gh-token') && !document.getElementById('acc-cloud-provider')`);
     allOk = check('账号页表单存在且不再使用 GitHub 存档', accForm === true) && allOk;
+    const noBack = await cdp.eval(`!document.querySelector('a.back[href="../"]') && !document.querySelector('[data-i18n="account.back"]')`);
+    allOk = check('账号页无“返回游戏”绕过登录入口', noBack === true) && allOk;
 
     // 管理端:仅两个 Supabase 管理员账号可登录,登录后直接管理玩家
     try {

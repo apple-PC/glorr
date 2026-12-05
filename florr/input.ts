@@ -9,6 +9,11 @@ export class Input {
   mouseRight = false;
   /** 本帧是否有过用户交互(用于音效解锁) */
   interacted = false;
+  /** 鼠标移动开关:关闭后只用 WASD/方向键移动 */
+  mouseMovement = true;
+  /** 反转攻击/防御按钮 */
+  invertAttack = false;
+  invertDefend = false;
 
   private canvas: HTMLCanvasElement;
 
@@ -69,9 +74,9 @@ export class Input {
     const mdx = mx - selfX;
     const mdy = my - selfY;
     const md = Math.hypot(mdx, mdy);
-    // 光标距花朵超过 14 屏幕像素才移动(死区)
+    // 光标距花朵超过 14 屏幕像素才移动(死区);关闭鼠标移动后只走键盘
     const deadPx = 14;
-    if (md * 0.7 > deadPx) {
+    if (this.mouseMovement && md * 0.7 > deadPx) {
       dx = mdx / (md || 1);
       dy = mdy / (md || 1);
     }

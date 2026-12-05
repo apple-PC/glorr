@@ -14,12 +14,19 @@ html, body {
   color: #fff;
 }
 
-#game {
+/* 四层 Canvas:世界底图 / 实体 / 面板 / 提示。
+   世界+实体在 game-surface 内;面板+提示移到外层,避开 HUD 的 z-index 上下文。 */
+#game-surface { position: fixed; inset: 0; }
+#game, #entityCanvas, #panelCanvas, #tooltipCanvas {
   position: fixed;
   inset: 0;
   display: block;
-  cursor: crosshair;
+  pointer-events: none;
 }
+#game { cursor: crosshair; pointer-events: auto; z-index: 0; }
+#entityCanvas { z-index: 1; }
+#panelCanvas { z-index: 4; }
+#tooltipCanvas { z-index: 5; }
 
 .hidden { display: none !important; }
 

@@ -39,22 +39,102 @@ export class Renderer {
   private mobAngles = new Map<number, number>();
   private currentMap = 'garden';
   floats: FloatText[] = [];
+  /** 显示伤害数字 */
+  showDamage = true;
+  /** 隐藏核导弹/无花果/灰烬叶等特殊特效 */
+  hideSpecialFx = false;
+  /** 纹理画质:低画质关闭图像平滑 */
+  smoothTextures = true;
 
-  constructor(private canvas: HTMLCanvasElement) {}
+  private entityCanvas: HTMLCanvasElement | null = null;
+  private panelCanvas: HTMLCanvasElement | null = null;
+  private tooltipCanvas: HTMLCanvasElement | null = null;
+
+  constructor(private canvas: HTMLCanvasElement) {
+    this.entityCanvas = document.getElementById('entityCanvas') as HTMLCanvasElement | null;
+    this.panelCanvas = document.getElementById('panelCanvas') as HTMLCanvasElement | null;
+    this.tooltipCanvas = document.getElementById('tooltipCanvas') as HTMLCanvasElement | null;
+  }
 
   resize(dpr: number): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.canvas.width = Math.floor(w * dpr);
-    this.canvas.height = Math.floor(h * dpr);
-    this.canvas.style.width = `${w}px`;
-    this.canvas.style.height = `${h}px`;
+    for (const c of [this.canvas, this.entityCanvas, this.panelCanvas, this.tooltipCanvas]) {
+      if (!c) continue;
+      c.width = Math.floor(w * dpr);
+      c.height = Math.floor(h * dpr);
+      c.style.width = `${w}px`;
+      c.style.height = `${h}px`;
+    }
   }
 
   addFloat(x: number, y: number, text: string, color = '#fff'): void {
     this.floats.push({ x, y, text, life: 1.2, color });
   }
 
+  /** 世界层:底图 + 地形 + 区域标签 */
+  drawWorld(dpr: number, camera: Camera, self: SelfView, time: number): void {
+    const c = this.canvas.getContext('2d');
+    if (!c) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.currentMap = self.mapId;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.fillStyle = '#1b2a20';
+    c.fillRect(0, 0, w, h);
+    this.setWorldTransform(c, dpr, camera);
+    this.drawBackground(c, camera, w, h, time);
+  }
+
+  /** 实体层:掉落/怪物/花瓣/弹丸/粒子 */
+  drawEntitiesLayer(
+    dpr: number,
+    camera: Camera,
+    net: GameConn,
+    self: SelfView,
+    time: number,
+    particles: { draw: (c: CanvasRenderingContext2D) => void },
+  ): void {
+    const c = this.entityCanvas?.getContext('2d');
+    if (!c) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, this.entityCanvas!.width, this.entityCanvas!.height);
+    this.setWorldTransform(c, dpr, camera);
+    this.drawEntities(c, camera, net, self, time);
+    particles.draw(c);
+    void w; void h;
+  }
+
+  /** 面板层:屏幕空间暗角(在 game-surface 外,不被 HUD 上下文裁剪) */
+  drawPanel(dpr: number): void {
+    const c = this.panelCanvas?.getContext('2d');
+    if (!c) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, this.panelCanvas!.width, this.panelCanvas!.height);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const vg = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.max(w, h) * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(10,20,8,0.38)');
+    c.fillStyle = vg;
+    c.fillRect(0, 0, w, h);
+  }
+
+  /** 提示层:浮动伤害数字 */
+  drawTooltip(dpr: number, camera: Camera): void {
+    const c = this.tooltipCanvas?.getContext('2d');
+    if (!c) return;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, this.tooltipCanvas!.width, this.tooltipCanvas!.height);
+    this.setWorldTransform(c, dpr, camera);
+    if (this.showDamage) this.drawFloats(c);
+    else this.floats.length = 0;
+  }
+
+  /** 兼容旧调用:四层一次性绘制(自检/调试用) */
   draw(
     ctx: CanvasRenderingContext2D,
     dpr: number,
@@ -64,34 +144,25 @@ export class Renderer {
     time: number,
     particles: { draw: (c: CanvasRenderingContext2D) => void },
   ): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const z = camera.zoom;
     this.currentMap = self.mapId;
-
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#1b2a20';
-    ctx.fillRect(0, 0, w, h);
-
-    // 世界变换
-    ctx.setTransform(
-      dpr * z, 0, 0, dpr * z,
-      dpr * (w / 2 - camera.x * z),
-      dpr * (h / 2 - camera.y * z),
-    );
-
-    this.drawBackground(ctx, camera, w, h, time);
+    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    this.setWorldTransform(ctx, dpr, camera);
+    this.drawBackground(ctx, camera, window.innerWidth, window.innerHeight, time);
     this.drawEntities(ctx, camera, net, self, time);
     particles.draw(ctx);
-    this.drawFloats(ctx);
+    if (this.showDamage) this.drawFloats(ctx);
+    else this.floats.length = 0;
+  }
 
-    // 屏幕空间:暗角
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.max(w, h) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(10,20,8,0.38)');
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, w, h);
+  private setWorldTransform(c: CanvasRenderingContext2D, dpr: number, camera: Camera): void {
+    const z = camera.zoom;
+    c.setTransform(
+      dpr * z, 0, 0, dpr * z,
+      dpr * (window.innerWidth / 2 - camera.x * z),
+      dpr * (window.innerHeight / 2 - camera.y * z),
+    );
   }
 
   // ---------- 背景 ----------
@@ -102,7 +173,7 @@ export class Renderer {
     // 程序化底图(地形/障碍/传送门)一次性烘焙,这里只 blit
     const garden = getGardenCanvas(this.currentMap);
     if (garden) {
-      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingEnabled = this.smoothTextures;
       ctx.drawImage(garden, -H, -H, H * 2, H * 2);
     } else {
       ctx.fillStyle = m.ground;
