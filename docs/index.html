@@ -6,10 +6,10 @@
   <title>glorr — 社区共创花瓣对战</title>
   <meta name="description" content="glorr:开源社区共创的 Florr 式多人实时花瓣对战游戏" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%23ffd94d'/><circle cx='16' cy='6' r='5' fill='%23ff8fb3'/><circle cx='16' cy='26' r='5' fill='%23ff8fb3'/><circle cx='6' cy='16' r='5' fill='%23ff8fb3'/><circle cx='26' cy='16' r='5' fill='%23ff8fb3'/></svg>" />
-  <script type="module" crossorigin src="./assets/index-BBYk8R5x.js"></script>
+  <script type="module" crossorigin src="./assets/index-l6j_AMRX.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/cloud-D54NwQb1.js">
-  <link rel="modulepreload" crossorigin href="./assets/petals-f2bilCwd.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-C_odCzRa.css">
+  <link rel="modulepreload" crossorigin href="./assets/petals-C5t6_UXo.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-BW7E1Qig.css">
 </head>
 <body>
   <div id="game-surface" aria-label="游戏画面">
@@ -227,6 +227,13 @@
       <div class="accserver"><span data-i18n="settings.server">当前服务器:</span><b id="acc-server-name">—</b><a href="#" id="acc-server-switch" data-i18n="menu.account">切换</a></div>
       <div class="accnote" id="acc-server-note"></div>
       <div class="acchint" data-i18n="account.cloudReady">名称只在创建账号时设置;等级与花瓣保存在服务器,换设备登录即继承</div>
+      <div id="guest-inherit" class="guestinherit hidden">
+        <div id="guest-inherit-title" class="guestinherit-title"></div>
+        <div class="guestinherit-actions">
+          <button id="guest-bind" type="button" class="guestinherit-btn" data-i18n="account.guestBind">绑定已有账号</button>
+          <button id="guest-signup" type="button" class="guestinherit-btn primary" data-i18n="account.guestSignup">注册新账号继承</button>
+        </div>
+      </div>
     </div>
   </div>
 

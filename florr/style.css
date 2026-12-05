@@ -1601,3 +1601,18 @@ html,body{
 #boardlist .brow:first-child{background:rgba(255,230,93,.18);}
 #boardlist .brow .bv{text-align:right;font-weight:900;}
 
+
+/* 本地游客存档引导(绑定/注册继承) */
+.guestinherit{
+  margin-top:8px;max-width:290px;padding:10px 12px;border-radius:8px;
+  background:rgba(255,230,93,.12);border:1px solid rgba(255,230,93,.45);
+}
+.guestinherit-title{font-size:11px;line-height:1.6;color:#ffe9a8;text-align:center;}
+.guestinherit-actions{display:flex;gap:8px;margin-top:8px;}
+.guestinherit-btn{
+  flex:1;padding:7px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.28);
+  background:rgba(14,26,16,.8);color:#fff;font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;
+}
+.guestinherit-btn:hover{border-color:rgba(120,230,140,.7);}
+.guestinherit-btn.primary{background:#62c96e;border-color:#62c96e;color:#0e2a14;}
+.guestinherit-btn.primary:hover{filter:brightness(1.08);}

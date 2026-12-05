@@ -101,6 +101,7 @@ export class Ui {
   ) {
     this.buildEquipSlots();
     this.bindChrome();
+    this.bindAccount();
     this.bindDrag();
     this.bindCraft();
     this.bindChat();
@@ -273,6 +274,7 @@ export class Ui {
   refreshI18n(): void {
     applyI18n();
     this.refreshCloudStatus();
+    if (this.guestLevel > 0) this.renderGuestInherit();
     if (this.self) this.setSelf(this.self);
     if (!document.getElementById('boardlist')?.children.length) void this.loadLeaderboard();
   }
@@ -312,6 +314,15 @@ export class Ui {
     };
     tabLogin.addEventListener('click', () => setMode('login'));
     tabRegister.addEventListener('click', () => setMode('register'));
+    // 游客存档引导:一键切到对应标签页(绑定=登录已有账号;注册=新账号继承)
+    document.getElementById('guest-bind')!.addEventListener('click', () => {
+      setMode('login');
+      this.accPass.focus();
+    });
+    document.getElementById('guest-signup')!.addEventListener('click', () => {
+      setMode('register');
+      this.accName.focus();
+    });
     this.accGo.addEventListener('click', () => {
       const name = this.accName.value.trim();
       const password = this.accPass.value;
@@ -345,6 +356,29 @@ export class Ui {
 
   hideAccount(): void {
     this.accScreen.classList.add('hidden');
+  }
+
+  /** 本地游客存档引导:level>0 时显示「绑定/注册以继承」,0 隐藏 */
+  private guestLevel = 0;
+
+  showGuestInherit(level: number): void {
+    this.guestLevel = Math.max(0, Math.floor(level));
+    this.renderGuestInherit();
+  }
+
+  hideGuestInherit(): void {
+    this.guestLevel = 0;
+    this.renderGuestInherit();
+  }
+
+  private renderGuestInherit(): void {
+    const box = document.getElementById('guest-inherit');
+    if (!box) return;
+    box.classList.toggle('hidden', this.guestLevel <= 0);
+    if (this.guestLevel > 0) {
+      const title = document.getElementById('guest-inherit-title');
+      if (title) title.textContent = t('account.guestDesc', { level: this.guestLevel });
+    }
   }
 
   accountMsg(text: string): void {

@@ -177,6 +177,13 @@ const D: Record<string, Entry> = {
   'account.cloudReady': { zh: '云端账户已启用,战绩将同步到排行榜。', en: 'Cloud account enabled; stats sync to the leaderboard.' },
   'account.cloudMissing': { zh: '云端账户暂不可用，请稍后重试。', en: 'Cloud account is temporarily unavailable. Please try again later.' },
   'account.cloudError': { zh: '云端登录失败:{msg}。', en: 'Cloud sign-in failed: {msg}' },
+  'account.guestTitle': { zh: '检测到本机有游客存档', en: 'Local guest save detected' },
+  'account.guestDesc': {
+    zh: '检测到本机有一份未绑定的游客进度(Lv.{level})。请选择：绑定已有账号后继承该进度，或注册新账号并继承；也可以登录后手动同步。',
+    en: 'An unbound guest save (Lv.{level}) was found on this device. Bind an existing account to inherit it, or register a new account and inherit it.',
+  },
+  'account.guestBind': { zh: '绑定已有账号', en: 'Bind existing account' },
+  'account.guestSignup': { zh: '注册新账号', en: 'Register new account' },
 
   'menu.settings': { zh: '设置', en: 'Settings' },
   'menu.account': { zh: '账号', en: 'Account' },

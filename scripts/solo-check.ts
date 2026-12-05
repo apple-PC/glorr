@@ -192,6 +192,25 @@ async function main(): Promise<void> {
     allOk = check('启动进入登录页(未登录不进游戏)', loginShown === true) && allOk;
     const menuHiddenAtBoot = await cdp.eval(`document.getElementById('menuscreen').classList.contains('hidden')`);
     allOk = check('启动时主菜单隐藏', menuHiddenAtBoot === true) && allOk;
+
+    // 注册/登录按钮事件必须绑定(此前 bindAccount 从未调用导致点不动)
+    const beforeTab = await cdp.eval(`document.getElementById('acc-go').textContent`);
+    await cdp.eval(`document.getElementById('tab-register').click()`);
+    const afterTab = await cdp.eval(`({
+      text: document.getElementById('acc-go').textContent,
+      active: document.getElementById('tab-register').classList.contains('active'),
+      placeholder: document.getElementById('acc-pass').placeholder,
+    })`) as { text: string; active: boolean; placeholder: string } | null;
+    allOk = check('点击注册标签切换按钮文案与高亮',
+      afterTab?.active === true && afterTab.text !== beforeTab && /注册/.test(afterTab.text),
+      JSON.stringify({ beforeTab, afterTab })) && allOk;
+    // 游客引导按钮:切到注册/登录标签(用可见性判断元素存在)
+    const guestBtns = await cdp.eval(`!!document.getElementById('guest-bind') && !!document.getElementById('guest-signup') && !!document.getElementById('guest-inherit')`);
+    allOk = check('游客存档绑定/注册引导按钮存在', guestBtns === true) && allOk;
+    await cdp.eval(`document.getElementById('guest-bind').click()`);
+    const bindTab = await cdp.eval(`document.getElementById('tab-login').classList.contains('active')`);
+    allOk = check('游客「绑定已有账号」切到登录标签', bindTab === true) && allOk;
+
     // 自检用调试钩子跳过登录页进入主页(真实流程见登录成功回调)
     await cdp.eval(`window.__map.enterMenu()`);
     allOk = check('进入地图选择主页', await waitFor(cdp, `!document.getElementById('menuscreen').classList.contains('hidden')`, 5000)) && allOk;
@@ -676,6 +695,25 @@ async function main(): Promise<void> {
     } else {
       console.log('  SKIP  死亡不掉落(未暴露 killPlayer,跳过)');
     }
+
+    // 本地游客存档检测:注入带进度的存档 + 清会话 → 重载 → 登录页显示绑定/注册引导
+    await cdp.eval(`(() => {
+      localStorage.removeItem('glorr.cloud.session');
+      localStorage.setItem('glorr.save', JSON.stringify({ level: 7, totalXp: 500, kills: 12, playSeconds: 300, inv: [{id:'basic',rarity:0}] }));
+      return true;
+    })()`);
+    try {
+      await cdp.eval(`location.reload()`);
+    } catch {
+      /* 导航销毁上下文 */
+    }
+    const guestShown = await waitFor(cdp, `!document.getElementById('guest-inherit').classList.contains('hidden')`, 10000);
+    allOk = check('本地游客存档触发绑定/注册引导', guestShown === true) && allOk;
+    const guestText = await cdp.eval(`document.getElementById('guest-inherit-title').textContent`) as string | null;
+    allOk = check('游客引导显示本地等级', /7/.test(guestText ?? ''), guestText ?? '') && allOk;
+    await cdp.eval(`document.getElementById('guest-signup').click()`);
+    const guestSignupTab = await cdp.eval(`document.getElementById('tab-register').classList.contains('active')`);
+    allOk = check('游客「注册新账号」切到注册标签', guestSignupTab === true) && allOk;
 
     // 账号页可加载(注册/登录表单存在)
     try {

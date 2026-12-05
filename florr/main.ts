@@ -179,18 +179,41 @@ function mapName(id: string, fallback: string): string {
   return lang() === 'en' ? t(`map.${id}`) !== `map.${id}` ? t(`map.${id}`) : fallback : fallback;
 }
 
+/** 本地游客存档的实际进度等级;无实质进度返回 0(不算游客账户) */
+function localGuestLevel(): number {
+  if (loadSession()) return 0; // 已登录云端,不再是游客
+  try {
+    const raw = localStorage.getItem('glorr.save');
+    if (!raw) return 0;
+    const d = JSON.parse(raw) as {
+      level?: number; totalXp?: number; kills?: number; playSeconds?: number;
+      inv?: { id: string }[];
+    };
+    const level = Math.max(1, d.level ?? 1);
+    const progressed = level > 1 || (d.totalXp ?? 0) > 0 || (d.kills ?? 0) > 0 || (d.playSeconds ?? 0) > 0
+      || (d.inv ?? []).some((it) => it && it.id !== 'basic' && it.id !== 'rose');
+    return progressed ? level : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** 云端登录/注册:配置缺失时明确提示,不降级为假云端 */
 async function authAccount(name: string, password: string, register: boolean): Promise<void> {
   if (!isConfigured()) {
     ui.accountMsg(t('account.cloudMissing'));
     return;
   }
+  const guestLevel = localGuestLevel(); // 会话写入前先记录游客进度
   try {
     const s = await cloudAuth(loadConfig(), name, password, register);
     sim.setName(s.name);
     ui.setAccountChip(s.name, sim.self?.level ?? 1, sim.self?.kills ?? 0);
     ui.accountMsg(t(register ? 'account.registerOk' : 'account.loginOk'));
     ui.refreshCloudStatus();
+    // 游客存档绑定到账号:把本地进度继承(上传)到刚绑定的云端账号
+    if (guestLevel > 0) await uploadStats();
+    ui.hideGuestInherit();
     // 登录/注册成功后进入游戏主页(地图选择),不再停在空白屏
     window.setTimeout(() => enterMenu(), 400);
   } catch (e) {
@@ -308,7 +331,11 @@ window.setTimeout(() => {
   sfx.ensure();
   // 启动先到登录页:已有云端会话则自动登录进主页,否则等玩家手动登录/注册
   if (loadSession()) enterMenu();
-  else ui.showAccount();
+  else {
+    ui.showAccount();
+    const guest = localGuestLevel();
+    if (guest > 0) ui.showGuestInherit(guest);
+  }
 }, 500);
 
 window.addEventListener('resize', () => { menuBg.resize(); accountBg.resize(); resize(); });
