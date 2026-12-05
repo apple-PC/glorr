@@ -21,7 +21,6 @@ export default defineConfig({
         index: fileURLToPath(new URL('./florr/index.html', import.meta.url)),
         admin: fileURLToPath(new URL('./florr/admin/index.html', import.meta.url)),
         account: fileURLToPath(new URL('./florr/account/index.html', import.meta.url)),
-        restore: fileURLToPath(new URL('./florr/restore.html', import.meta.url)),
       },
     },
   },
