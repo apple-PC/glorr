@@ -3,7 +3,7 @@
 import { RARITY_COLORS, START_KIT, rarityName } from '@/data/rules';
 import { getPetal } from '@/data/petals';
 import { applyI18n, t } from '@/i18n';
-import { cloudAuth, clearSession, isConfigured, loadConfig, loadSession } from '@/cloud/cloud';
+import { cloudAuth, clearSession, fetchProfile, isConfigured, loadConfig, loadSession } from '@/cloud/cloud';
 
 const USERS_KEY = 'glorr.users';
 const CUR_KEY = 'glorr.currentAccount';
@@ -12,9 +12,12 @@ const SAVE_KEY = 'glorr.save';
 interface SavedChar {
   level: number;
   xp: number;
+  totalXp: number;
+  playSeconds: number;
   kills: number;
   inv: { id: string; rarity: number }[];
   slotsList: ({ id: string; rarity: number } | null)[];
+  subSlotsList: ({ id: string; rarity: number } | null)[];
 }
 interface UserRecord extends SavedChar {
   name: string;
@@ -52,9 +55,12 @@ function readSave(): SavedChar | null {
     return {
       level: d.level ?? 1,
       xp: d.xp ?? 0,
+      totalXp: d.totalXp ?? d.xp ?? 0,
+      playSeconds: d.playSeconds ?? 0,
       kills: d.kills ?? 0,
       inv: Array.isArray(d.inv) ? d.inv : [],
       slotsList: Array.isArray(d.slotsList) ? d.slotsList : [],
+      subSlotsList: Array.isArray(d.subSlotsList) ? d.subSlotsList : [],
     };
   } catch {
     return null;
@@ -63,7 +69,16 @@ function readSave(): SavedChar | null {
 function writeSave(c: SavedChar): void {
   localStorage.setItem(
     SAVE_KEY,
-    JSON.stringify({ level: c.level, xp: c.xp, kills: c.kills, inv: c.inv, slotsList: c.slotsList }),
+    JSON.stringify({
+      level: c.level,
+      xp: c.xp,
+      totalXp: c.totalXp,
+      playSeconds: c.playSeconds,
+      kills: c.kills,
+      inv: c.inv,
+      slotsList: c.slotsList,
+      subSlotsList: c.subSlotsList,
+    }),
   );
 }
 
@@ -104,24 +119,40 @@ function setMsg(id: string, text: string, kind: 'err' | 'ok' | '' = ''): void {
 
 // ---------- 档案渲染 ----------
 
-function renderProfile(): void {
+async function renderProfile(): Promise<void> {
   const name = getCurrent();
   const users = loadUsers();
   const u = name ? users[name] : undefined;
-  if (!u) {
+  const cloud = loadSession();
+  if (!cloud && !u) {
     showAuth();
     return;
   }
-  const char = readSave() ?? u;
-  showProfile();
-  const cloud = loadSession();
-  $('pname').textContent = cloud?.name || u.name;
-  $('pmeta').textContent = `${t('common.level')} ${char.level} · ${t('common.xp')} ${char.xp} · ${t('common.kills')} ${char.kills}`;
-  $('gh-token').setAttribute('value', '');
-  ($('gh-token') as HTMLInputElement).value = localStorage.getItem(TOKEN_KEY) || '';
-  ($('gh-repo') as HTMLInputElement).value = localStorage.getItem(REPO_KEY) || DEFAULT_REPO;
 
-  // 背包/装备聚合
+  // 云端战绩是权威数据;背包/槽位仍取本机存档,不互相覆盖
+  let remote: Awaited<ReturnType<typeof fetchProfile>> = null;
+  if (cloud) {
+    try { remote = await fetchProfile(); } catch { remote = null; }
+  }
+  let char: SavedChar = readSave() ?? u ?? {
+    level: 1, xp: 0, totalXp: 0, playSeconds: 0, kills: 0,
+    inv: [], slotsList: [], subSlotsList: [],
+  };
+  if (remote) {
+    char = {
+      ...char,
+      level: remote.level,
+      totalXp: remote.totalXp,
+      playSeconds: remote.playSeconds,
+      kills: remote.kills,
+    };
+    writeSave(char);
+  }
+  showProfile();
+  $('pname').textContent = remote?.name || cloud?.name || u?.name || name || '—';
+  $('pmeta').textContent = `${t('common.level')} ${char.level} · ${t('common.xp')} ${char.totalXp} · ${t('common.kills')} ${char.kills}`;
+
+  // 背包/装备聚合(本机存档)
   const inv = $('pinv');
   inv.innerHTML = '';
   const counts = new Map<string, number>();
@@ -173,9 +204,9 @@ async function makeUser(name: string, pw: string): Promise<UserRecord> {
   const salt = randSalt();
   return {
     name, salt, hash: await hashPw(salt, pw),
-    level: 1, xp: 0, kills: 0,
+    level: 1, xp: 0, totalXp: 0, playSeconds: 0, kills: 0,
     inv: START_KIT.map((id) => ({ id, rarity: 0 })),
-    slotsList: [], createdAt: Date.now(),
+    slotsList: [], subSlotsList: [], createdAt: Date.now(),
   };
 }
 
@@ -206,9 +237,26 @@ async function submit(): Promise<void> {
         saveUsers(users);
       }
       localStorage.setItem(CUR_KEY, name);
-      writeSave(users[name]);
-      setMsg('acc-msg', t(mode === 'register' ? 'account.registerOk' : 'account.loginOk'), 'ok');
-      window.setTimeout(() => renderProfile(), 350);
+      // 绝不用初始档案覆盖本机存档;只按云端战绩修正统计字段
+      const local = readSave();
+      let remote: Awaited<ReturnType<typeof fetchProfile>> = null;
+      try { remote = await fetchProfile(); } catch { /* 登录已成功,档案读取失败不阻断 */ }
+      if (remote) {
+        writeSave({
+          level: remote.level,
+          xp: local?.xp ?? 0,
+          totalXp: remote.totalXp,
+          playSeconds: remote.playSeconds,
+          kills: remote.kills,
+          inv: local?.inv ?? users[name].inv,
+          slotsList: local?.slotsList ?? users[name].slotsList,
+          subSlotsList: local?.subSlotsList ?? users[name].subSlotsList,
+        });
+      } else if (!local) {
+        writeSave(users[name]);
+      }
+      setMsg('acc-msg', t(remote ? 'account.restored' : mode === 'register' ? 'account.registerOk' : 'account.loginOk'), 'ok');
+      window.setTimeout(() => void renderProfile(), 350);
     } catch (e) {
       setMsg('acc-msg', t('account.cloudError', { msg: e instanceof Error ? e.message : String(e) }), 'err');
     }
@@ -227,7 +275,7 @@ async function submit(): Promise<void> {
     localStorage.setItem(CUR_KEY, name);
     writeSave(user);
     setMsg('acc-msg', t('account.registerOk'), 'ok');
-    window.setTimeout(() => renderProfile(), 350);
+    window.setTimeout(() => void renderProfile(), 350);
     return;
   }
 
@@ -244,7 +292,7 @@ async function submit(): Promise<void> {
   localStorage.setItem(CUR_KEY, name);
   writeSave(user);
   setMsg('acc-msg', t('account.loginOk'), 'ok');
-  window.setTimeout(() => renderProfile(), 300);
+  window.setTimeout(() => void renderProfile(), 300);
 }
 
 /** 退出前把当前游戏存档写回账号记录,避免进度丢失 */
@@ -294,7 +342,9 @@ bind();
 
 // 进入时:有当前账号则显示档案,否则登录页
 if (getCurrent() && loadUsers()[getCurrent()]) {
-  renderProfile();
+  void renderProfile();
+} else if (loadSession()) {
+  void renderProfile();
 } else {
   showAuth();
 }

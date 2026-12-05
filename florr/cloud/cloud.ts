@@ -33,6 +33,10 @@ export interface LeaderRow extends ProfileStats {
   name: string;
 }
 
+export interface CloudProfile extends ProfileStats {
+  name: string;
+}
+
 const SESSION_KEY = 'glorr.cloud.session';
 
 // 内置公共配置:这是可公开的 publishable key(受 RLS 保护),写进前端让所有玩家自动连上云端。
@@ -236,6 +240,40 @@ export async function syncStats(profile: ProfileStats): Promise<void> {
     });
     await jsonOrThrow(r, '战绩上传失败');
   }
+}
+
+/** 读取当前账号的云端档案;没有记录时返回 null(新账号) */
+export async function fetchProfile(): Promise<CloudProfile | null> {
+  const c = loadConfig();
+  const s = loadSession();
+  if (!isConfigured(c) || !s || s.provider !== c.provider) throw new Error('未登录云端账号');
+  if (c.provider === 'supabase') {
+    const q = `/rest/v1/profiles?id=eq.${encodeURIComponent(s.userId)}&select=display_name,level,total_xp,play_seconds,kills`;
+    const r = await fetch(sbUrl(c, q), { headers: sbHeaders(c, s.accessToken) });
+    const rows = await jsonOrThrow(r, '读取云端档案失败');
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    const o = rows[0] as Record<string, unknown>;
+    return {
+      name: String(o.display_name ?? s.name),
+      level: Math.max(1, Number(o.level ?? 1)),
+      totalXp: Math.max(0, Number(o.total_xp ?? 0)),
+      playSeconds: Math.max(0, Number(o.play_seconds ?? 0)),
+      kills: Math.max(0, Number(o.kills ?? 0)),
+    };
+  }
+  const r = await fetch(fbFirestoreUrl(c, `profiles/${encodeURIComponent(s.userId)}`), {
+    headers: { Authorization: `Bearer ${s.accessToken}` },
+  });
+  const j = await jsonOrThrow(r, '读取云端档案失败');
+  const f = (j.fields ?? {}) as Record<string, Record<string, string>>;
+  if (!f.level) return null;
+  return {
+    name: f.displayName?.stringValue ?? s.name,
+    level: Math.max(1, Number(f.level.integerValue ?? 1)),
+    totalXp: Math.max(0, Number(f.totalXp?.integerValue ?? 0)),
+    playSeconds: Math.max(0, Number(f.playSeconds?.integerValue ?? 0)),
+    kills: Math.max(0, Number(f.kills?.integerValue ?? 0)),
+  };
 }
 
 /** 排行榜:按指定字段降序取前 20 名 */

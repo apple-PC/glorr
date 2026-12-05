@@ -174,6 +174,7 @@ const D: Record<string, Entry> = {
   'account.badPw': { zh: '密码错误', en: 'Incorrect password' },
   'account.registerOk': { zh: '注册成功,正在进入…', en: 'Registered. Entering…' },
   'account.loginOk': { zh: '登录成功,正在进入…', en: 'Signed in. Entering…' },
+  'account.restored': { zh: '已继承云端战绩,正在进入…', en: 'Cloud progress restored. Entering…' },
   'account.cloudReady': { zh: '云端账户已启用,战绩将同步到排行榜。', en: 'Cloud account enabled; stats sync to the leaderboard.' },
   'account.cloudMissing': { zh: '云端账户暂不可用，请稍后重试。', en: 'Cloud account is temporarily unavailable. Please try again later.' },
   'account.cloudError': { zh: '云端登录失败:{msg}。', en: 'Cloud sign-in failed: {msg}' },

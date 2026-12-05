@@ -322,6 +322,22 @@ export class LocalSim implements GameConn {
     this.emitYou();
   }
 
+  /** 用云端战绩覆盖本机进度;仅在登录成功并成功读取云端档案后调用 */
+  applyCloudStats(p: { level: number; totalXp: number; playSeconds: number; kills: number }): void {
+    const sameLevel = this.level === p.level;
+    const keepXp = sameLevel ? this.xp : 0;
+    this.level = Math.max(1, Math.floor(p.level));
+    this.totalXp = Math.max(0, Math.floor(p.totalXp));
+    this.playSeconds = Math.max(0, Math.floor(p.playSeconds));
+    this.kills = Math.max(0, Math.floor(p.kills));
+    this.xp = Math.max(0, Math.min(keepXp, Math.max(0, C.xpForLevel(this.level) - 1)));
+    this.updateSlots();
+    this.hp = this.maxHp;
+    this.dead = false;
+    this.save();
+    this.emitYou();
+  }
+
   /** 应用天赋等级(来自 UI,持久化在 localStorage) */
   applyTalents(t: Record<string, number>): void {
     this.talents = { ...t };

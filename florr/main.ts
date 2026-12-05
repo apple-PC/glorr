@@ -16,7 +16,7 @@ import { Sfx } from '@/view/audio';
 import { MenuBg } from '@/view/menu';
 import { Ui } from '@/ui/ui';
 import { applyI18n, lang, onLangChange, setLang, t } from '@/i18n';
-import { cloudAuth, isConfigured, loadConfig, loadSession, syncStats } from '@/cloud/cloud';
+import { cloudAuth, fetchProfile, isConfigured, loadConfig, loadSession, syncStats } from '@/cloud/cloud';
 import { loadSettings, onSettingsChange, saveSettings, type Settings } from '@/settings';
 
 // ---------------------------------------------------------------------------
@@ -221,11 +221,20 @@ async function authAccount(name: string, password: string, register: boolean): P
   try {
     const s = await cloudAuth(loadConfig(), name, password, register);
     sim.setName(s.name);
-    ui.setAccountChip(s.name, sim.self?.level ?? 1, sim.self?.kills ?? 0);
-    ui.accountMsg(t(register ? 'account.registerOk' : 'account.loginOk'));
+    // 先读云端档案再决定后续动作:旧账号继承云端,新账号才继承本机游客进度
+    const remote = await fetchProfile();
+    if (remote) {
+      sim.applyCloudStats(remote);
+      sim.setName(remote.name);
+      ui.accountMsg(t('account.restored'));
+    } else {
+      ui.accountMsg(t(register ? 'account.registerOk' : 'account.loginOk'));
+    }
+    cloudReady = true;
+    ui.setAccountChip(sim.self?.name ?? s.name, sim.self?.level ?? 1, sim.self?.kills ?? 0);
     ui.refreshCloudStatus();
-    // 游客存档绑定到账号:把本地进度继承(上传)到刚绑定的云端账号
-    if (guestLevel > 0) await uploadStats();
+    // 没有云端档案且本机有游客进度时，才把游客进度上传到新账号
+    if (!remote && guestLevel > 0) await uploadStats();
     ui.hideGuestInherit();
     // 登录/注册成功后进入游戏主页(地图选择),不再停在空白屏
     window.setTimeout(() => enterMenu(), 400);
@@ -237,7 +246,8 @@ async function authAccount(name: string, password: string, register: boolean): P
 /** 上传当前经验/时长/击杀到排行榜 */
 async function uploadStats(): Promise<void> {
   const s = sim.self;
-  if (!s) return;
+  // 云端档案未确认前绝不上传,防止用本机空档覆盖账号旧档
+  if (!cloudReady || !s) return;
   try {
     await syncStats({
       level: s.level, totalXp: s.totalXp, playSeconds: s.playSeconds, kills: s.kills,
@@ -245,6 +255,22 @@ async function uploadStats(): Promise<void> {
     ui.refreshCloudStatus();
     ui.toast(t('settings.syncOk'));
   } catch (e) {
+    ui.toast(t('settings.syncFail', { msg: e instanceof Error ? e.message : String(e) }));
+  }
+}
+
+/** 已有会话启动时先确认云端档案;读取失败则暂停所有自动上传 */
+async function restoreCloudProfile(): Promise<void> {
+  if (!loadSession()) return;
+  try {
+    const remote = await fetchProfile();
+    if (remote) {
+      sim.applyCloudStats(remote);
+      sim.setName(remote.name);
+    }
+    cloudReady = true;
+  } catch (e) {
+    cloudReady = false;
     ui.toast(t('settings.syncFail', { msg: e instanceof Error ? e.message : String(e) }));
   }
 }
@@ -265,6 +291,8 @@ let listAcc = 0;
 let lastHitSfx = 0;
 let lastSaveAt = 0;
 let cloudSyncAcc = 0;
+// 只有成功读取云端档案后才允许上传,避免本机新档覆盖账号旧档
+let cloudReady = false;
 
 // ---------------------------------------------------------------------------
 // sim 事件 → 表现
@@ -342,9 +370,10 @@ let startMap: MapId | null = null;
 window.setTimeout(() => {
   ui.hideLoading();
   sfx.ensure();
-  // 启动先到登录页:已有云端会话则自动登录进主页,否则等玩家手动登录/注册
-  if (loadSession()) enterMenu();
-  else {
+  // 启动先到登录页:已有云端会话则先继承云端战绩,再进入主页
+  if (loadSession()) {
+    void restoreCloudProfile().finally(() => enterMenu());
+  } else {
     ui.showAccount();
     const guest = localGuestLevel();
     if (guest > 0) ui.showGuestInherit(guest);
