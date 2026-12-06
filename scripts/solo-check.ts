@@ -382,7 +382,27 @@ async function main(): Promise<void> {
     await cdp.eval(`(() => { const s=document.getElementById('langselect'); s.value='en'; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
     const enTab = await cdp.eval(`document.querySelector('#settingsmodal .stab[data-tab="game"]').textContent`);
     allOk = check('设置中可切换中英文', zhTab === '游戏' && enTab === 'Game', `${zhTab} → ${enTab}`) && allOk;
+    const enLeftover = await cdp.eval(`(() => {
+      const re = /[\\u4e00-\\u9fff]/;
+      const out = [];
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walk.nextNode())) {
+        const s = node.textContent?.trim() ?? '';
+        if (!s || !re.test(s)) continue;
+        const el = node.parentElement;
+        if (!el || el.closest('.hidden')) continue;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        out.push((el.id ? '#'+el.id+'=' : el.className ? '.'+el.className+'=' : '') + s.slice(0, 24));
+      }
+      return out;
+    })()`) as string[] | null;
+    allOk = check('英文模式无残留中文文案', Array.isArray(enLeftover) && enLeftover.length === 0, (enLeftover ?? []).slice(0, 6).join(' | ')) && allOk;
     await cdp.eval(`(() => { const s=document.getElementById('langselect'); s.value='zh'; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+
+    const noSyncToggle = await cdp.eval(`!document.getElementById('synctoggle') && !document.querySelector('[data-i18n="settings.autoSync"]')`);
+    allOk = check('战绩上传已强制开启(无关闭开关)', noSyncToggle === true) && allOk;
 
     // 云端配置内置:玩家端不展示任何后端地址/密钥/管理入口
     const cloudUi = await cdp.eval(`(() => {

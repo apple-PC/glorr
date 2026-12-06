@@ -1,5 +1,6 @@
 // glorr 世界渲染:背景 / 实体 / 粒子 / 浮动文字
 import { DROP_DESPAWN, RARITY_COLORS, rarityName, textOn } from '@/data/rules';
+import { localizedName, t } from '@/i18n';
 import { BIOMES, GARDEN_HALF, LAKE, mapData } from '@/sim/geometry';
 import { getGardenCanvas } from '@/view/garden';
 import { MOBS } from '@/data/mobs';
@@ -212,9 +213,9 @@ export class Renderer {
   /** 分层刷怪区文字标签(淡) */
   private drawZoneLabels(ctx: CanvasRenderingContext2D): void {
     const labels = [
-      { r: 1450, t: '花园中心' },
-      { r: 2100, t: '花园中圈' },
-      { r: 2780, t: '花园外圈' },
+      { r: 1450, t: t('zone.inner') },
+      { r: 2100, t: t('zone.mid') },
+      { r: 2780, t: t('zone.outer') },
     ];
     ctx.save();
     ctx.fillStyle = 'rgba(255,255,255,0.13)';
@@ -224,7 +225,7 @@ export class Renderer {
     for (const l of labels) ctx.fillText(l.t, 0, -l.r);
     ctx.font = '700 72px system-ui, sans-serif';
     for (const b of BIOMES) {
-      ctx.fillText(b.name, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+      ctx.fillText(localizedName(b.name, b.en), (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
     }
     ctx.restore();
   }
@@ -291,7 +292,8 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '700 14px system-ui, sans-serif';
-      ctx.fillText(def.name.length > 4 ? def.name.slice(0, 4) : def.name, 0, 15);
+      const pname = localizedName(def.name, def.en);
+      ctx.fillText(pname.length > 6 ? pname.slice(0, 6) : pname, 0, 15);
       ctx.font = '700 11px system-ui, sans-serif';
       ctx.fillText(rarityName(rarity), 0, 30);
       ctx.restore();

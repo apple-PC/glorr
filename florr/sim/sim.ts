@@ -16,6 +16,7 @@ import {
 import type { ClientMsg } from '@/sim/protocol';
 import type { PetalDef, PetalInst, SlotWire } from '@/sim/types';
 import type { EntState, EvKind, GameConn, OtherInfo, SelfState } from '@/sim/conn';
+import { lang, onLangChange } from '@/i18n';
 
 const TAU = Math.PI * 2;
 const SAVE_KEY = 'glorr.save';
@@ -163,7 +164,7 @@ export class LocalSim implements GameConn {
   mapId = 'garden';
   private mapCooldown = 0;
 
-  private name = '你';
+  private name = lang() === 'en' ? 'You' : '你';
   private x = 0;
   private y = 0;
   private vx = 0;
@@ -218,6 +219,11 @@ export class LocalSim implements GameConn {
     this.maintainMobs();
     this.syncEnts();
     this.emitYou();
+    onLangChange(() => {
+      if (this.name === '你' || this.name === 'You') {
+        this.setName(lang() === 'en' ? 'You' : '你');
+      }
+    });
   }
 
   // ---------- GameConn 接口 ----------

@@ -8,6 +8,7 @@ import { PETALS as CATALOG, type PetalRole, type PetalTag } from '@/data/catalog
 /** 扩展后的花瓣定义:保留 sim 依赖的全部旧字段,追加全内容元数据 */
 export interface PetalDefX extends PetalDef {
   en: string;
+  enDesc: string;
   role: PetalRole;
   tags: PetalTag[];
   src: 'wiki' | 'est';
@@ -65,6 +66,7 @@ function build(row: (typeof CATALOG)[number]): PetalDefX {
     id: row.id,
     name: row.zh,
     en: row.en,
+    enDesc: row.note ?? `${row.en} (${row.zh})`,
     role: row.role,
     tags: row.tags,
     src: v ? 'wiki' : 'est',

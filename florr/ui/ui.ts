@@ -1,6 +1,6 @@
 // glorr UI 层:florr 式 HUD(花瓣双栏/玩家列表/聊天/小地图)+ 弹窗 + 拖拽
 import { CRAFT_INPUT, CRAFT_SUCCESS, ETERNAL, MAX_SLOTS, PLAYER, RARITY_COLORS, WORLD, rarityName } from '@/data/rules';
-import { getPetal } from '@/data/petals';
+import { getPetal, petalExists } from '@/data/petals';
 import { MOBS } from '@/data/mobs';
 import { DEFAULT_SERVER_ID, SERVERS } from '@/sim/servers';
 import type { GameConn, SelfState } from '@/sim/conn';
@@ -60,6 +60,10 @@ function petalName(id: string): string {
 
 export class Ui {
   private self: SelfState | null = null;
+  private lastLatencyMs = 0;
+  private chipName = '';
+  private chipLevel = 0;
+  private chipKills = 0;
   private invEntries: InvEntry[] = [];
   private invSig = '';
   private slotSig = '';
@@ -275,7 +279,34 @@ export class Ui {
     applyI18n();
     this.refreshCloudStatus();
     if (this.guestLevel > 0) this.renderGuestInherit();
+    const chipNameEl = document.getElementById('chipname');
+    const chipLvlEl = document.getElementById('chiplevel');
+    if (chipNameEl && chipLvlEl) {
+      const name = this.chipName || chipNameEl.textContent || '';
+      const translated = name === '你' || name === 'You' ? (lang() === 'en' ? 'You' : '你') : name;
+      chipNameEl.textContent = translated;
+      chipLvlEl.textContent = t('hud.chip', { level: this.chipLevel, kills: this.chipKills });
+    }
     if (this.self) this.setSelf(this.self);
+    // 动态文案:延迟、旋转、装备槽与背包面板(清签名强制重绘名称)
+    const lastMs = this.lastLatencyMs;
+    if (lastMs > 0) {
+      this.setLatency(lastMs);
+      const spLat = document.getElementById('splatency');
+      if (spLat) spLat.textContent = t('latency.ms', { ms: lastMs });
+    }
+    this.slotSig = '';
+    this.subSig = '';
+    this.invSig = '';
+    this.playerSig = '';
+    this.updatePlayerList();
+    // 装备槽名直接按 data-petal 重设(不依赖 tickSlots 签名/运行状态)
+    for (const el of document.querySelectorAll<HTMLElement>('.ename[data-petal]')) {
+      const id = el.dataset.petal;
+      if (id && petalExists(id)) el.textContent = petalName(id);
+    }
+    this.tickSlots();
+    if (!document.getElementById('invmodal')?.classList.contains('hidden')) this.buildInventory();
     if (!document.getElementById('boardlist')?.children.length) void this.loadLeaderboard();
   }
 
@@ -386,6 +417,9 @@ export class Ui {
   }
 
   setAccountChip(name: string, level: number, kills: number): void {
+    this.chipName = name;
+    this.chipLevel = level;
+    this.chipKills = kills;
     document.getElementById('chipname')!.textContent = name;
     document.getElementById('chiplevel')!.textContent = t('hud.chip', { level, kills });
     document.getElementById('accountchip')!.classList.remove('hidden');
@@ -670,7 +704,7 @@ export class Ui {
     const target = rarity + 1 <= ETERNAL ? rarityName(rarity + 1) : t('craft.cannot');
     this.craftInfo.innerHTML =
       `${t('craft.info', { name: petalName(id), rarity: rarityName(rarity), have: count, need: CRAFT_INPUT, target })}<br />` +
-      `${t('craft.chance')} <b>${(chance * 100).toFixed(chance < 0.01 ? 2 : 0)}%</b> · ${def.desc}`;
+      `${t('craft.chance')} <b>${(chance * 100).toFixed(chance < 0.01 ? 2 : 0)}%</b> · ${localizedName(def.desc, def.enDesc)}`;
     for (let i = 0; i < CRAFT_INPUT; i++) {
       const cx = 27 + i * 49;
       const filled = i < count;
@@ -708,9 +742,10 @@ export class Ui {
     while (this.chatLog.children.length > 6) this.chatLog.firstChild?.remove();
   }
 
-  addSysChat(text: string): void {
+  addSysChat(text: string, key?: string): void {
     const div = document.createElement('div');
     div.className = 'chatline sys';
+    if (key) div.dataset.i18n = key;
     div.textContent = text;
     this.chatLog.appendChild(div);
     while (this.chatLog.children.length > 6) this.chatLog.firstChild?.remove();
@@ -758,9 +793,8 @@ export class Ui {
             const col = RARITY_COLORS[s.rarity] ?? '#8a8f95';
             el.style.background = col;
             label.textContent = petalName(s.id);
-            el.title = `${petalName(s.id)} · ${rarityName(s.rarity)}(${Math.round(s.hpPct * 100)}% ${
-              lang() === 'en' ? 'durability' : '耐久'
-            }) · ${lang() === 'en' ? 'Click to swap with the other row' : '单击与另一栏同位置交换'}`;
+            label.dataset.petal = s.id;
+            el.title = `${petalName(s.id)} · ${rarityName(s.rarity)}(${Math.round(s.hpPct * 100)}% ${t('inv.durability')}) · ${t('inv.swapTip')}`;
             if (prev[i] !== curr[i] && !el.classList.contains('pop')) {
               el.classList.remove('pop');
               void el.offsetWidth;
@@ -804,7 +838,7 @@ export class Ui {
 
     if (first) {
       this.hud.classList.remove('hidden');
-      this.addSysChat(t('hud.welcome'));
+      this.addSysChat(t('hud.welcome'), 'hud.welcome');
     }
 
     // 左上角玩家卡(头像 + 名字 + 等级 + 经验)
@@ -918,14 +952,19 @@ export class Ui {
       c.stroke();
     }
     const label = document.getElementById('rotlabel');
-    if (label) label.textContent = `旋转 ${Math.round((rot / PLAYER.baseRotation) * 100)}%`;
+    if (label) {
+      const pct = Math.round((rot / PLAYER.baseRotation) * 100);
+      label.textContent = lang() === 'en' ? `Rotation ${pct}%` : `旋转 ${pct}%`;
+    }
   }
 
   /** 玩家列表(自己 + 视野内玩家) */
   updatePlayerList(): void {
     if (!this.self) return;
     const rows: [number, string, number, boolean][] = [];
-    rows.push([this.net.selfId, this.self.name, this.self.level, true]);
+    const selfName = this.self.name === '你' || this.self.name === 'You'
+      ? (lang() === 'en' ? 'You' : '你') : this.self.name;
+    rows.push([this.net.selfId, selfName, this.self.level, true]);
     for (const [id, e] of this.net.ents) {
       if (e.kind !== 'p' || id === this.net.selfId || !e.name) continue;
       const info = this.net.othersInfo.get(id);
@@ -986,6 +1025,7 @@ export class Ui {
   }
 
   setLatency(ms: number): void {
+    this.lastLatencyMs = ms;
     const el = document.getElementById('pingspan');
     if (el) el.textContent = ms > 0 ? t('latency.ms', { ms }) : '';
   }
@@ -1014,7 +1054,7 @@ export class Ui {
     this.deathLevel.textContent = String(level);
     this.deathKills.textContent = String(kills);
     const lostEl = document.getElementById('deathlost');
-    if (lostEl) lostEl.textContent = lost ? `损失:${lost}` : '';
+    if (lostEl) lostEl.textContent = lost ? t('death.lost', { lost }) : '';
     this.deathScreen.classList.remove('hidden');
   }
 

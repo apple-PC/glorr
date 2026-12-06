@@ -88,7 +88,7 @@
       <input id="chatinput" maxlength="80" data-i18n-placeholder="hud.chat" placeholder="(按 ENTER) 或点击此处聊天" />
     </div>
 
-    <div id="statspanel" title="实时在线人数（本机标签页）与累计访问次数">
+    <div id="statspanel" data-i18n-title="hud.statsTip" title="实时在线人数（本机标签页）与累计访问次数">
       <span><span data-i18n="hud.online">在线</span> <b id="statsonline">1</b></span>
       <span><span data-i18n="hud.visits">累计</span> <b id="statsvisits">1</b></span>
     </div>
@@ -176,7 +176,6 @@
       <label class="scheck" data-tab="game"><input type="checkbox" id="soundtoggle" checked /> <span data-i18n="settings.soundOn">开启音效</span></label>
       <label class="scheck" data-tab="game"><input type="checkbox" id="musictoggle" /> <span data-i18n="settings.musicOn">开启音乐</span></label>
       <div class="sgroup" data-tab="game" data-i18n="settings.tab.game">游戏</div>
-      <label class="scheck" data-tab="game"><input type="checkbox" id="synctoggle" /> <span data-i18n="settings.autoSync">上传战绩到排行榜</span></label>
       <label class="scheck" data-tab="game"><input type="checkbox" id="framecheck" checked /> <span data-i18n="settings.showFrameDiagnostics">显示帧诊断信息</span></label>
       <div class="sgroup" data-tab="graphics" data-i18n="settings.graphics">画面</div>
       <label class="scheck" data-tab="graphics"><input type="checkbox" id="hqptoggle" checked /> <span data-i18n="settings.hqp">高画质渲染</span></label>
@@ -258,7 +257,7 @@
       <div id="logo">glorr</div>
       <div id="accountchip" class="hidden">
         <canvas id="accavatar" width="34" height="34"></canvas>
-        <div class="pmeta"><span class="pname" id="chipname">—</span><span class="plvl" id="chiplevel">—</span></div>
+        <div class="pmeta"><span class="pname" id="chipname"></span><span class="plvl" id="chiplevel"></span></div>
       </div>
       <div id="menuselect" data-i18n="menu.selectMap">先选择地图,再点击准备</div>
       <div id="maprow">
@@ -274,12 +273,14 @@
       </div>
       <div id="menuhint">Made by apple-PC · <span data-i18n="menu.footer">社区作品</span> · <a href="account/" data-i18n="menu.accountLink">账号</a> · <a href="https://github.com/apple-PC/glorr" target="_blank" rel="noopener">GitHub</a></div>
     </div>
-    <div id="serverpanel">
-      <div class="sp-hd" data-i18n="menu.nearby">周边人数:0 · 掉落概率:100.00%</div>
-      <div class="sp-row"><span>You're <b data-i18n="menu.online">Online</b></span><span>US <b>--</b> EU <b>--</b></span></div>
-      <div class="sp-row"><span><span data-i18n="menu.ping">帧率</span> <b>60</b> · <span data-i18n="menu.latency">延迟</span> <b>0 毫秒</b></span></div>
-    </div>
     <div id="copyright" data-i18n="menu.copyright">© 2026 M28 Games · glorr community</div>
+  </div>
+
+  <!-- 帧诊断面板:开启时在菜单与游玩中都显示 -->
+  <div id="serverpanel">
+    <div class="sp-hd" data-i18n="menu.nearby">周边人数:0 · 掉落概率:100.00%</div>
+    <div class="sp-row"><span>You're <b data-i18n="menu.online">Online</b></span><span>US <b>--</b> EU <b>--</b></span></div>
+    <div class="sp-row"><span><span data-i18n="menu.ping">帧率</span> <b id="spfps">60</b> · <span data-i18n="menu.latency">延迟</span> <b id="splatency">0 毫秒</b></span></div>
   </div>
 
   <!-- ============ 加载屏 ============ -->

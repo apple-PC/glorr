@@ -106,8 +106,6 @@ sim.onMapChange = (_id, name) => ui.toast(t('map.enter', { name: mapName(_id, na
 // ---------------------------------------------------------------------------
 // 玩家设置:读档 → 应用到各子系统 → 绑定设置面板控件 → 持久化
 // ---------------------------------------------------------------------------
-let autoSync = true;
-
 function applySettings(s: Settings): void {
   input.mouseMovement = s.mouseMovement;
   input.invertAttack = s.invertAttack;
@@ -164,10 +162,6 @@ function bindSettings(): void {
       settings.entityTextureQuality = texSelect.value as Settings['entityTextureQuality'];
       saveSettings(settings);
     });
-  }
-  const syncEl = document.getElementById('synctoggle') as HTMLInputElement | null;
-  if (syncEl) {
-    syncEl.addEventListener('change', () => { autoSync = syncEl.checked; });
   }
   onSettingsChange(applySettings);
   applySettings(settings);
@@ -295,6 +289,8 @@ let listAcc = 0;
 let lastHitSfx = 0;
 let lastSaveAt = 0;
 let cloudSyncAcc = 0;
+let fpsFrames = 0;
+let fpsAcc = 0;
 // 只有成功读取云端档案后才允许上传,避免本机新档覆盖账号旧档
 let cloudReady = false;
 let lastCloudInvSig = '';
@@ -489,7 +485,15 @@ if (langSelect) {
   langSelect.value = lang();
   langSelect.addEventListener('change', () => setLang(langSelect.value === 'en' ? 'en' : 'zh'));
 }
-onLangChange(() => refreshMenuLabels());
+onLangChange(() => {
+  const en = lang() === 'en';
+  const _nameEl = document.getElementById('chipname');
+  if (_nameEl && (_nameEl.textContent === '你' || _nameEl.textContent === 'You')) _nameEl.textContent = en ? 'You' : '你';
+  const _lvlEl = document.getElementById('chiplevel');
+  const _m = (_lvlEl?.textContent ?? '').match(/(\d+)\D+(\d+)/);
+  if (_m && _lvlEl) _lvlEl.textContent = t('hud.chip', { level: Number(_m[1]), kills: Number(_m[2]) });
+  refreshMenuLabels();
+});
 
 // 账号页“排行榜”按钮通过 ?board=1 打开游戏页排行榜
 if (new URLSearchParams(location.search).has('board')) {
@@ -500,12 +504,17 @@ if (new URLSearchParams(location.search).has('board')) {
 function zoneNameAt(x: number, y: number): string {
   const map = mapData(sim.mapId);
   if (map.id === 'garden' && Math.abs(x) > 1500 && Math.abs(y) > 1500) {
-    return map.zones.find((z) => z.id === 'myth')?.name ?? mapName(map.id, map.name);
+    return t('zone.myth') !== 'zone.myth'
+      ? t('zone.myth')
+      : map.zones.find((z) => z.id === 'myth')?.name ?? mapName(map.id, map.name);
   }
   const d = Math.hypot(x, y);
   for (const z of map.zones) {
     if (z.id === 'myth') continue;
-    if (d >= z.r0 && d < z.r1) return z.name;
+    if (d >= z.r0 && d < z.r1) {
+      const key = `zone.${z.id}`;
+      return t(key) !== key ? t(key) : z.name;
+    }
   }
   return mapName(map.id, map.name);
 }
@@ -578,11 +587,19 @@ function frame(): void {
   const now = performance.now();
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
+  fpsFrames++;
+  fpsAcc += dt;
+  if (fpsAcc >= 0.5) {
+    const fpsEl = document.getElementById('spfps');
+    if (fpsEl) fpsEl.textContent = String(Math.round(fpsFrames / fpsAcc));
+    fpsFrames = 0;
+    fpsAcc = 0;
+  }
   if (!running) return;
 
-  // 云端战绩每 60 秒同步一次(可在设置里关闭);不阻塞模拟,失败只提示
+  // 云端战绩每 60 秒自动同步(强制开启,排行榜与后台都依赖这些数据);不阻塞模拟,失败只提示
   cloudSyncAcc += dt;
-  if (autoSync && cloudSyncAcc >= 60) {
+  if (cloudSyncAcc >= 60) {
     cloudSyncAcc = 0;
     void uploadStats();
   }
@@ -655,6 +672,8 @@ function frame(): void {
     if (hpEl && s && s.maxHp > 0) hpEl.textContent = `${t('hud.hp')}${((s.hp / s.maxHp) * 100).toFixed(2)}%`;
     // 右下延迟面板显示等效 RTT(含轻微抖动),与注入的输入延迟一致
     ui.setLatency(sim.lastLatencyMs);
+    const spLat = document.getElementById('splatency');
+    if (spLat) spLat.textContent = sim.lastLatencyMs > 0 ? t('latency.ms', { ms: sim.lastLatencyMs }) : t('settings.offline');
     ui.setZoneText(zoneNameAt(self.x, self.y));
   }
   listAcc += dt;

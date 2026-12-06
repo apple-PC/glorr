@@ -1,5 +1,6 @@
 // glorr 矢量美术:花瓣 / 生物 / 花朵,全部代码绘制,无外部图片资源
-import { RARITY_COLORS, RARITY_NAMES } from '@/data/rules';
+import { RARITY_COLORS, rarityName } from '@/data/rules';
+import { localizedName } from '@/i18n';
 import { MOBS } from '@/data/mobs';
 import { hash2, TAU } from '@/sim/math';
 
@@ -964,7 +965,7 @@ export function drawMob(
   ctx.restore();
 
   // 名字 + 稀有度 + 血条(florr 风格,常显)
-  const nm = def.name;
+  const nm = localizedName(def.name, def.en);
   const rc = rarity === 0 ? '#e8e8e8' : RARITY_COLORS[rarity] ?? '#e8e8e8';
   ctx.save();
   ctx.font = '700 12px system-ui, sans-serif';
@@ -975,7 +976,7 @@ export function drawMob(
   ctx.fillStyle = '#fff';
   ctx.fillText(nm, x, y - radius - 26);
   ctx.font = '700 9.5px system-ui, sans-serif';
-  const rarityLabel = RARITY_NAMES[rarity] ?? '';
+  const rarityLabel = rarityName(rarity);
   ctx.strokeText(rarityLabel, x, y - radius - 14);
   ctx.fillStyle = rc;
   ctx.fillText(rarityLabel, x, y - radius - 14);
