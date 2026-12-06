@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>glorr 管理后台</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%2360a5fa'/><circle cx='16' cy='6' r='5' fill='%233b82f6'/><circle cx='16' cy='26' r='5' fill='%233b82f6'/><circle cx='6' cy='16' r='5' fill='%233b82f6'/><circle cx='26' cy='16' r='5' fill='%233b82f6'/></svg>" />
-  <script type="module" crossorigin src="../assets/admin-BZU7JkOc.js"></script>
+  <script type="module" crossorigin src="../assets/admin-CLSrdmO-.js"></script>
   <link rel="modulepreload" crossorigin href="../assets/cloud-B95z_Imb.js">
-  <link rel="stylesheet" crossorigin href="../assets/admin-h8zDJ2lc.css">
+  <link rel="stylesheet" crossorigin href="../assets/admin-DTwGiX-F.css">
 </head>
 <body>
   <div id="loginview">
@@ -33,6 +33,33 @@
       <div><b id="st-xp">0</b><span>累计经验</span></div>
       <div><b id="st-time">0m</b><span>累计游玩</span></div>
       <div><b id="st-kills">0</b><span>累计击杀</span></div>
+    </div>
+
+    <div class="section-head">
+      <span>数据概览 <small>基于全部玩家，不受搜索影响</small></span>
+      <button id="toggle-charts" class="btn">收起图表</button>
+    </div>
+    <div id="charts" class="charts">
+      <section class="chart-card">
+        <h3>等级分布</h3>
+        <div id="chart-level" class="chart"></div>
+      </section>
+      <section class="chart-card">
+        <h3>最后活跃</h3>
+        <div id="chart-active" class="chart"></div>
+      </section>
+      <section class="chart-card">
+        <h3>经验排行 Top 5</h3>
+        <div id="chart-xp" class="chart"></div>
+      </section>
+      <section class="chart-card">
+        <h3>击杀排行 Top 5</h3>
+        <div id="chart-kills" class="chart"></div>
+      </section>
+      <section class="chart-card wide">
+        <h3>游玩时长分布</h3>
+        <div id="chart-time" class="chart"></div>
+      </section>
     </div>
 
     <div class="panel">

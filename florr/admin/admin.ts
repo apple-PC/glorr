@@ -48,6 +48,176 @@ function escapeHtml(s: string): string {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }
 
+// ---------- 可视化 ----------
+
+const CHART_COLORS = ['#2563eb', '#3b82f6', '#60a5fa', '#93c5fd', '#bfdbfe'];
+
+interface ChartItem {
+  label: string;
+  value: number;
+}
+
+function chartEmpty(id: string): void {
+  const el = $(id);
+  el.replaceChildren();
+  const empty = document.createElement('div');
+  empty.className = 'chart-empty';
+  empty.textContent = '暂无玩家数据';
+  el.appendChild(empty);
+}
+
+function renderVBars(id: string, items: ChartItem[]): void {
+  if (!items.length || items.every((i) => i.value === 0)) return chartEmpty(id);
+  const el = $(id);
+  el.replaceChildren();
+  const max = Math.max(1, ...items.map((i) => i.value));
+  const wrap = document.createElement('div');
+  wrap.className = 'vbars';
+  items.forEach((item, i) => {
+    const col = document.createElement('div');
+    col.className = 'vbar';
+    col.title = `${item.label}：${item.value}`;
+    const num = document.createElement('span');
+    num.className = 'vnum';
+    num.textContent = String(item.value);
+    const track = document.createElement('div');
+    track.className = 'vtrack';
+    const fill = document.createElement('div');
+    fill.className = 'vfill';
+    fill.style.height = `${Math.max(2, Math.round((item.value / max) * 100))}%`;
+    fill.style.background = CHART_COLORS[Math.min(i, CHART_COLORS.length - 1)];
+    track.appendChild(fill);
+    const label = document.createElement('span');
+    label.className = 'vlabel';
+    label.textContent = item.label;
+    col.append(num, track, label);
+    wrap.appendChild(col);
+  });
+  el.appendChild(wrap);
+}
+
+function renderHBars(id: string, items: ChartItem[]): void {
+  if (!items.length || items.every((i) => i.value === 0)) return chartEmpty(id);
+  const el = $(id);
+  el.replaceChildren();
+  const max = Math.max(1, ...items.map((i) => i.value));
+  const wrap = document.createElement('div');
+  wrap.className = 'hbars';
+  items.forEach((item, i) => {
+    const row = document.createElement('div');
+    row.className = 'hrow';
+    const name = document.createElement('span');
+    name.className = 'hname';
+    name.textContent = item.label;
+    name.title = item.label;
+    const track = document.createElement('div');
+    track.className = 'htrack';
+    const fill = document.createElement('div');
+    fill.className = 'hfill';
+    fill.style.width = `${Math.max(2, Math.round((item.value / max) * 100))}%`;
+    fill.style.background = CHART_COLORS[Math.min(i, CHART_COLORS.length - 1)];
+    track.appendChild(fill);
+    const val = document.createElement('span');
+    val.className = 'hval';
+    val.textContent = item.value.toLocaleString('zh-CN');
+    row.append(name, track, val);
+    wrap.appendChild(row);
+  });
+  el.appendChild(wrap);
+}
+
+function renderDonut(id: string, items: ChartItem[]): void {
+  const total = items.reduce((n, i) => n + i.value, 0);
+  if (!total) return chartEmpty(id);
+  const el = $(id);
+  el.replaceChildren();
+  const wrap = document.createElement('div');
+  wrap.className = 'donut';
+  const ring = document.createElement('div');
+  ring.className = 'ring';
+  let acc = 0;
+  const stops: string[] = [];
+  const legend = document.createElement('div');
+  legend.className = 'legend';
+  items.forEach((item, i) => {
+    const color = CHART_COLORS[i % CHART_COLORS.length];
+    const from = (acc / total) * 360;
+    acc += item.value;
+    if (item.value > 0) stops.push(`${color} ${from}deg ${(acc / total) * 360}deg`);
+    const line = document.createElement('div');
+    line.title = `${item.label}：${item.value}`;
+    const dot = document.createElement('i');
+    dot.style.background = color;
+    const label = document.createElement('span');
+    label.textContent = item.label;
+    const count = document.createElement('b');
+    count.textContent = String(item.value);
+    line.append(dot, label, count);
+    legend.appendChild(line);
+  });
+  ring.style.background = `conic-gradient(${stops.join(',')})`;
+  const center = document.createElement('div');
+  center.className = 'center';
+  const totalEl = document.createElement('b');
+  totalEl.textContent = String(total);
+  const totalLabel = document.createElement('span');
+  totalLabel.textContent = '玩家';
+  center.append(totalEl, totalLabel);
+  ring.appendChild(center);
+  wrap.append(ring, legend);
+  el.appendChild(wrap);
+}
+
+function levelBuckets(): ChartItem[] {
+  const buckets = [0, 0, 0, 0, 0];
+  for (const r of rows) {
+    const lv = Math.max(1, Math.round(Number(r.level) || 1));
+    buckets[lv <= 5 ? 0 : lv <= 10 ? 1 : lv <= 15 ? 2 : lv <= 20 ? 3 : 4]++;
+  }
+  return ['1-5', '6-10', '11-15', '16-20', '21+'].map((label, i) => ({ label, value: buckets[i] }));
+}
+
+function activeBuckets(): ChartItem[] {
+  const buckets = [0, 0, 0, 0];
+  const now = Date.now();
+  for (const r of rows) {
+    const t = new Date(r.updated_at).getTime();
+    if (Number.isNaN(t)) continue;
+    const days = Math.max(0, Math.floor((now - t) / 86400000));
+    buckets[days === 0 ? 0 : days <= 3 ? 1 : days <= 7 ? 2 : 3]++;
+  }
+  return ['24小时内', '1-3天', '4-7天', '7天以上'].map((label, i) => ({ label, value: buckets[i] }));
+}
+
+function timeBuckets(): ChartItem[] {
+  const buckets = [0, 0, 0, 0];
+  for (const r of rows) {
+    const s = Math.max(0, Number(r.play_seconds) || 0);
+    buckets[s < 3600 ? 0 : s < 21600 ? 1 : s < 86400 ? 2 : 3]++;
+  }
+  return ['<1小时', '1-6小时', '6-24小时', '>24小时'].map((label, i) => ({ label, value: buckets[i] }));
+}
+
+function topFive(field: 'total_xp' | 'kills'): ChartItem[] {
+  return [...rows]
+    .sort((a, b) => (Number(b[field]) || 0) - (Number(a[field]) || 0))
+    .slice(0, 5)
+    .map((r) => ({ label: r.display_name, value: Math.max(0, Number(r[field]) || 0) }));
+}
+
+function renderCharts(): void {
+  renderVBars('chart-level', levelBuckets());
+  renderDonut('chart-active', activeBuckets());
+  renderHBars('chart-xp', topFive('total_xp'));
+  renderHBars('chart-kills', topFive('kills'));
+  renderVBars('chart-time', timeBuckets());
+}
+
+$('toggle-charts').addEventListener('click', () => {
+  const hiddenNow = $('charts').classList.toggle('hidden');
+  $('toggle-charts').textContent = hiddenNow ? '展开图表' : '收起图表';
+});
+
 // ---------- Supabase Auth 登录 ----------
 
 function normalizeEmail(input: string): string {
@@ -148,6 +318,7 @@ async function loadRows(): Promise<void> {
     ) as ProfileRow[];
     rows = Array.isArray(data) ? data : [];
     render();
+    renderCharts();
     setMsg(`已加载 ${rows.length} 名玩家`, true);
   } catch (err) {
     setMsg(err instanceof Error ? err.message : String(err));

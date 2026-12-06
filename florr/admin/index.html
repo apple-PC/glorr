@@ -33,6 +33,33 @@
       <div><b id="st-kills">0</b><span>累计击杀</span></div>
     </div>
 
+    <div class="section-head">
+      <span>数据概览 <small>基于全部玩家，不受搜索影响</small></span>
+      <button id="toggle-charts" class="btn">收起图表</button>
+    </div>
+    <div id="charts" class="charts">
+      <section class="chart-card">
+        <h3>等级分布</h3>
+        <div id="chart-level" class="chart"></div>
+      </section>
+      <section class="chart-card">
+        <h3>最后活跃</h3>
+        <div id="chart-active" class="chart"></div>
+      </section>
+      <section class="chart-card">
+        <h3>经验排行 Top 5</h3>
+        <div id="chart-xp" class="chart"></div>
+      </section>
+      <section class="chart-card">
+        <h3>击杀排行 Top 5</h3>
+        <div id="chart-kills" class="chart"></div>
+      </section>
+      <section class="chart-card wide">
+        <h3>游玩时长分布</h3>
+        <div id="chart-time" class="chart"></div>
+      </section>
+    </div>
+
     <div class="panel">
       <div class="tools">
         <input id="search" maxlength="24" placeholder="搜索玩家名称" />

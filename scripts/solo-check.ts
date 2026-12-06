@@ -762,9 +762,12 @@ async function main(): Promise<void> {
       noGh: !document.getElementById('ghtable') && !document.getElementById('gh-token'),
       noKey: !document.getElementById('service-key'),
       rows: !!document.getElementById('rows'),
+      charts: ['chart-level','chart-active','chart-xp','chart-kills','chart-time'].every((id) => !!document.getElementById(id)),
+      toggle: !!document.getElementById('toggle-charts'),
       stale: ['cloudtable','btn-admin-mode','localtable','server-panel','roomtable'].filter((id) => !!document.getElementById(id)),
-    }))()`) as { form: boolean; noGh: boolean; noKey: boolean; rows: boolean; stale: string[] } | null;
+    }))()`) as { form: boolean; noGh: boolean; noKey: boolean; rows: boolean; charts: boolean; toggle: boolean; stale: string[] } | null;
     allOk = check('管理端去掉 GitHub/本机存档/密钥输入', adminShape?.form === true && adminShape?.noGh === true && adminShape?.noKey === true && adminShape?.rows === true && adminShape?.stale.length === 0, JSON.stringify(adminShape)) && allOk;
+    allOk = check('管理端包含可视化数据视图', adminShape?.charts === true && adminShape?.toggle === true) && allOk;
     await cdp.eval(`(() => { document.getElementById('admin-user').value='nobody'; document.getElementById('admin-pass').value='wrong'; document.getElementById('loginform').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); return true; })()`);
     await new Promise((r) => setTimeout(r, 900));
     const badLogin = await cdp.eval(`!document.getElementById('loginview').classList.contains('hidden')`);
@@ -772,6 +775,10 @@ async function main(): Promise<void> {
     await cdp.eval(`(() => { document.getElementById('admin-user').value='midapple2022@outlook.com'; document.getElementById('admin-pass').value='Apple2022'; document.getElementById('loginform').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); return true; })()`);
     const dashReady = await waitFor(cdp, `!document.getElementById('dashview').classList.contains('hidden') && !!document.getElementById('rows')`, 12000);
     allOk = check('Supabase 管理员账号可登录后台', dashReady === true) && allOk;
+    const chartsReady = await waitFor(cdp, `document.querySelectorAll('#chart-level .vbar').length === 5 && document.querySelectorAll('#chart-xp .hrow').length > 0 && (!!document.querySelector('#chart-active .ring') || !!document.querySelector('#chart-active .chart-empty'))`, 12000);
+    allOk = check('管理员登录后图表渲染出数据', chartsReady === true) && allOk;
+    const toggleOk = await cdp.eval(`(() => { const b = document.getElementById('toggle-charts'); b.click(); const hidden = document.getElementById('charts').classList.contains('hidden'); b.click(); return hidden && !document.getElementById('charts').classList.contains('hidden'); })()`);
+    allOk = check('图表可收起与展开', toggleOk === true) && allOk;
 
     const errs = cdp.exceptions.filter((e) => !e.includes('favicon'));
     allOk = check('页面无未捕获异常', errs.length === 0, errs.slice(0, 3).join(' || ')) && allOk;
