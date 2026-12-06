@@ -1,5 +1,7 @@
 // glorr 管理后台:管理员账号走 Supabase Auth,仅两个 uid 可登录;数据读写全部走 Supabase。
 import { loadConfig } from '@/cloud/cloud';
+import { getPetal, petalExists } from '@/data/petals';
+import { RARITY_COLORS, rarityName } from '@/data/rules';
 
 const $ = (id: string) => document.getElementById(id)!;
 const CLOUD = loadConfig();
@@ -9,6 +11,11 @@ const ADMIN_IDS = [
   '12f8e9bd-8fde-42a2-b819-4a713c08af35', // opmax@gmail.com
 ];
 
+interface CloudPetal {
+  id: string;
+  rarity: number;
+}
+
 interface ProfileRow {
   id: string;
   display_name: string;
@@ -17,6 +24,7 @@ interface ProfileRow {
   play_seconds: number;
   kills: number;
   updated_at: string;
+  save: { inv: CloudPetal[]; slotsList: (CloudPetal | null)[]; subSlotsList: (CloudPetal | null)[] } | null;
 }
 
 let adminEmail = '';
@@ -314,7 +322,7 @@ async function loadRows(): Promise<void> {
   try {
     const data = await supa(
       'GET',
-      '/rest/v1/profiles?select=id,display_name,level,total_xp,play_seconds,kills,updated_at&order=total_xp.desc&limit=200',
+      '/rest/v1/profiles?select=id,display_name,level,total_xp,play_seconds,kills,updated_at,save&order=total_xp.desc&limit=200',
     ) as ProfileRow[];
     rows = Array.isArray(data) ? data : [];
     render();
@@ -324,6 +332,87 @@ async function loadRows(): Promise<void> {
     setMsg(err instanceof Error ? err.message : String(err));
   }
 }
+
+function petalChip(p: CloudPetal | null): HTMLElement {
+  const chip = document.createElement('span');
+  chip.className = 'petal-chip';
+  if (!p) {
+    chip.textContent = '空';
+    chip.classList.add('empty');
+    return chip;
+  }
+  chip.style.background = RARITY_COLORS[p.rarity] ?? '#8a8f95';
+  chip.textContent = `${petalExists(p.id) ? getPetal(p.id).name : p.id}·${rarityName(p.rarity)}`;
+  chip.title = chip.textContent;
+  return chip;
+}
+
+function showInventory(row: ProfileRow): void {
+  $('inv-title').textContent = `${row.display_name} 的背包`;
+  const body = $('inv-body');
+  body.replaceChildren();
+  if (!row.save) {
+    const empty = document.createElement('div');
+    empty.className = 'chart-empty';
+    empty.textContent = '该玩家尚未上传背包数据';
+    body.appendChild(empty);
+  } else {
+    const counts = new Map<string, { p: CloudPetal; n: number }>();
+    for (const p of row.save.inv) {
+      if (!p) continue;
+      const k = `${p.id}:${p.rarity}`;
+      const cur = counts.get(k);
+      if (cur) cur.n++;
+      else counts.set(k, { p, n: 1 });
+    }
+    const addSection = (title: string, note: string): HTMLElement => {
+      const sec = document.createElement('section');
+      const h = document.createElement('h4');
+      h.textContent = title;
+      const n = document.createElement('div');
+      n.className = 'inv-note';
+      n.textContent = note;
+      sec.append(h, n);
+      body.appendChild(sec);
+      return sec;
+    };
+    const invSec = addSection('背包', `共 ${row.save.inv.length} 个花瓣`);
+    const sorted = [...counts.values()].sort((a, b) => b.p.rarity - a.p.rarity);
+    if (!sorted.length) {
+      const none = document.createElement('div');
+      none.className = 'chart-empty';
+      none.textContent = '背包为空';
+      invSec.appendChild(none);
+    }
+    for (const { p, n } of sorted) {
+      const chip = petalChip(p);
+      chip.textContent += ` ×${n}`;
+      invSec.appendChild(chip);
+    }
+    const slotSec = addSection('主槽', '当前装备的花瓣');
+    if (!row.save.slotsList.length) {
+      const none = document.createElement('div');
+      none.className = 'chart-empty';
+      none.textContent = '无装备';
+      slotSec.appendChild(none);
+    }
+    for (const p of row.save.slotsList) slotSec.appendChild(petalChip(p));
+    const subSec = addSection('副槽', '备用装备');
+    if (!row.save.subSlotsList.length) {
+      const none = document.createElement('div');
+      none.className = 'chart-empty';
+      none.textContent = '无装备';
+      subSec.appendChild(none);
+    }
+    for (const p of row.save.subSlotsList) subSec.appendChild(petalChip(p));
+  }
+  $('inventory-modal').classList.remove('hidden');
+}
+
+$('inv-close').addEventListener('click', () => $('inventory-modal').classList.add('hidden'));
+$('inventory-modal').addEventListener('click', (e) => {
+  if (e.target === $('inventory-modal')) $('inventory-modal').classList.add('hidden');
+});
 
 function render(): void {
   const keyword = ($('search') as HTMLInputElement).value.trim().toLowerCase();
@@ -348,6 +437,7 @@ function render(): void {
       `<td>${fmtUptime(Number(row.play_seconds) || 0)}</td><td>${row.kills}</td>` +
       `<td>${fmtTime(row.updated_at)}</td>`;
     const td = document.createElement('td');
+    addBtn(td, '背包', () => showInventory(row));
     addBtn(td, '改等级', () => void editProfile(row, 'level', '等级', row.level));
     addBtn(td, '改经验', () => void editProfile(row, 'total_xp', '累计经验', row.total_xp));
     addBtn(td, '改时长', () => void editProfile(row, 'play_seconds', '游玩时长(秒)', row.play_seconds));
@@ -404,8 +494,23 @@ async function resetProfile(row: ProfileRow): Promise<void> {
 }
 
 async function deletePlayer(row: ProfileRow): Promise<void> {
-  if (!window.confirm(`删除玩家 ${row.display_name}?账号与战绩将一并移除,不可恢复!`)) return;
+  const pw = window.prompt(`删除玩家 ${row.display_name} 需要验证管理员密码（${adminEmail}）：`);
+  if (pw === null) return;
+  if (!pw) {
+    setMsg('未输入管理员密码，删除已取消');
+    return;
+  }
   try {
+    const res = await fetch(`${CLOUD.supabaseUrl}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: { apikey: CLOUD.supabaseKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: adminEmail, password: pw }),
+    });
+    if (!res.ok) {
+      setMsg('管理员密码错误，删除已取消');
+      return;
+    }
+    if (!window.confirm(`确认删除 ${row.display_name}?账号与战绩将一并移除,不可恢复!`)) return;
     const out = await supa('DELETE', `/rest/v1/profiles?id=eq.${encodeURIComponent(row.id)}`);
     if (Array.isArray(out) && out.length === 0) throw new Error('没有权限删除该玩家');
     setMsg(`已删除 ${row.display_name}`, true);

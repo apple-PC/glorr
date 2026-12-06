@@ -239,6 +239,7 @@ export async function syncStats(profile: ProfileStats, save?: CloudSave): Promis
         play_seconds: Math.floor(profile.playSeconds),
         kills: Math.floor(profile.kills),
         updated_at: new Date().toISOString(),
+        ...(save ? { save } : {}),
       }),
     });
     await jsonOrThrow(r, '战绩上传失败');
@@ -299,19 +300,22 @@ export async function fetchProfile(): Promise<CloudProfile | null> {
   const s = loadSession();
   if (!isConfigured(c) || !s || s.provider !== c.provider) throw new Error('未登录云端账号');
   if (c.provider === 'supabase') {
-    const q = `/rest/v1/profiles?id=eq.${encodeURIComponent(s.userId)}&select=display_name,level,total_xp,play_seconds,kills`;
+    const q = `/rest/v1/profiles?id=eq.${encodeURIComponent(s.userId)}&select=display_name,level,total_xp,play_seconds,kills,save`;
     const r = await fetch(sbUrl(c, q), { headers: sbHeaders(c, s.accessToken) });
     const rows = await jsonOrThrow(r, '读取云端档案失败');
     if (!Array.isArray(rows) || rows.length === 0) return null;
     const o = rows[0] as Record<string, unknown>;
-    let save: CloudSave | null = null;
-    try {
-      const ur = await fetch(sbUrl(c, '/auth/v1/user'), { headers: sbHeaders(c, s.accessToken) });
-      if (ur.ok) {
-        const u = await jsonOrThrow(ur, '读取云端背包失败');
-        save = readCloudSave((u.user_metadata ?? {}) as Record<string, unknown>);
-      }
-    } catch { /* 旧账号没有云端背包,按无存档处理 */ }
+    // 优先读 profiles.save(后台可直接查看),旧账号回退到 Auth user_metadata
+    let save = readCloudSave((o.save ?? {}) as Record<string, unknown>);
+    if (!save) {
+      try {
+        const ur = await fetch(sbUrl(c, '/auth/v1/user'), { headers: sbHeaders(c, s.accessToken) });
+        if (ur.ok) {
+          const u = await jsonOrThrow(ur, '读取云端背包失败');
+          save = readCloudSave((u.user_metadata ?? {}) as Record<string, unknown>);
+        }
+      } catch { /* 旧账号没有云端背包,按无存档处理 */ }
+    }
     return {
       name: String(o.display_name ?? s.name),
       level: Math.max(1, Number(o.level ?? 1)),

@@ -70,6 +70,16 @@ button { cursor: pointer; }
 .donut .legend i { width: 9px; height: 9px; flex: none; border-radius: 2px; }
 .donut .legend b { margin-left: auto; font-variant-numeric: tabular-nums; }
 
+/* 背包弹窗 */
+.modal { position: fixed; inset: 0; background: rgba(31, 41, 55, .45); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 20px; }
+.modalbox { background: #fff; border: 1px solid #d1d5db; width: min(560px, 100%); max-height: 82vh; overflow: auto; }
+.modalhead { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid #e5e7eb; }
+.modalbody { padding: 12px 14px; }
+.modalbody h4 { margin: 10px 0 8px; font-size: 13px; color: #4b5563; }
+.petal-chip { display: inline-block; padding: 3px 7px; margin: 0 4px 4px 0; border-radius: 3px; color: #111827; font-size: 12px; }
+.petal-chip.empty { background: #f3f4f6; color: #9ca3af; }
+.inv-note { color: #9ca3af; font-size: 12px; margin: 4px 0 10px; }
+
 .panel { background: #fff; border: 1px solid #e5e7eb; padding: 14px 16px; }
 .tools { display: flex; gap: 8px; margin-bottom: 8px; }
 .tools input { flex: 1; height: 34px; padding: 0 10px; border: 1px solid #d1d5db; border-radius: 3px; outline: none; }

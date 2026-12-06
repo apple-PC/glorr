@@ -764,10 +764,12 @@ async function main(): Promise<void> {
       rows: !!document.getElementById('rows'),
       charts: ['chart-level','chart-active','chart-xp','chart-kills','chart-time'].every((id) => !!document.getElementById(id)),
       toggle: !!document.getElementById('toggle-charts'),
+      inventory: !!document.getElementById('inventory-modal') && !!document.getElementById('inv-body'),
       stale: ['cloudtable','btn-admin-mode','localtable','server-panel','roomtable'].filter((id) => !!document.getElementById(id)),
-    }))()`) as { form: boolean; noGh: boolean; noKey: boolean; rows: boolean; charts: boolean; toggle: boolean; stale: string[] } | null;
+    }))()`) as { form: boolean; noGh: boolean; noKey: boolean; rows: boolean; charts: boolean; toggle: boolean; inventory: boolean; stale: string[] } | null;
     allOk = check('管理端去掉 GitHub/本机存档/密钥输入', adminShape?.form === true && adminShape?.noGh === true && adminShape?.noKey === true && adminShape?.rows === true && adminShape?.stale.length === 0, JSON.stringify(adminShape)) && allOk;
     allOk = check('管理端包含可视化数据视图', adminShape?.charts === true && adminShape?.toggle === true) && allOk;
+    allOk = check('管理端包含玩家背包弹窗', adminShape?.inventory === true) && allOk;
     await cdp.eval(`(() => { document.getElementById('admin-user').value='nobody'; document.getElementById('admin-pass').value='wrong'; document.getElementById('loginform').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); return true; })()`);
     await new Promise((r) => setTimeout(r, 900));
     const badLogin = await cdp.eval(`!document.getElementById('loginview').classList.contains('hidden')`);
@@ -779,6 +781,10 @@ async function main(): Promise<void> {
     allOk = check('管理员登录后图表渲染出数据', chartsReady === true) && allOk;
     const toggleOk = await cdp.eval(`(() => { const b = document.getElementById('toggle-charts'); b.click(); const hidden = document.getElementById('charts').classList.contains('hidden'); b.click(); return hidden && !document.getElementById('charts').classList.contains('hidden'); })()`);
     allOk = check('图表可收起与展开', toggleOk === true) && allOk;
+    const invOk = await waitFor(cdp, `(() => { const b = [...document.querySelectorAll('#rows button')].find((x) => x.textContent === '背包'); if (!b) return false; b.click(); const ok = !document.getElementById('inventory-modal').classList.contains('hidden') && document.querySelectorAll('#inv-body .petal-chip').length > 0; document.getElementById('inv-close').click(); return ok; })()`, 8000);
+    allOk = check('玩家背包视图可打开并显示花瓣', invOk === true) && allOk;
+    const deleteGuard = await cdp.eval(`(function(){ const b = [...document.querySelectorAll('#rows button')].find((x) => x.textContent === '删除'); if (!b) return false; let prompted = false, confirmed = false; const op = window.prompt, oc = window.confirm; window.prompt = () => { prompted = true; return null; }; window.confirm = () => { confirmed = true; return true; }; b.click(); window.prompt = op; window.confirm = oc; return prompted && !confirmed; })()`);
+    allOk = check('删除玩家需先输入管理员密码', deleteGuard === true) && allOk;
 
     const errs = cdp.exceptions.filter((e) => !e.includes('favicon'));
     allOk = check('页面无未捕获异常', errs.length === 0, errs.slice(0, 3).join(' || ')) && allOk;
