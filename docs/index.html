@@ -6,9 +6,9 @@
   <title>glorr — 社区共创花瓣对战</title>
   <meta name="description" content="glorr:开源社区共创的 Florr 式多人实时花瓣对战游戏" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%23ffd94d'/><circle cx='16' cy='6' r='5' fill='%23ff8fb3'/><circle cx='16' cy='26' r='5' fill='%23ff8fb3'/><circle cx='6' cy='16' r='5' fill='%23ff8fb3'/><circle cx='26' cy='16' r='5' fill='%23ff8fb3'/></svg>" />
-  <script type="module" crossorigin src="./assets/index-CAd5TNkS.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/cloud-DuYhvr-u.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-CAoxcRh3.css">
+  <script type="module" crossorigin src="./assets/index-Cz-txL6m.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/cloud-DGmtL4ck.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-BxMu6B7Z.css">
 </head>
 <body>
   <div id="game-surface" aria-label="游戏画面">
@@ -18,6 +18,8 @@
   <!-- 面板/提示层放在 game-surface 外,避开 HUD 的 z-index 上下文 -->
   <canvas id="panelCanvas" aria-hidden="true"></canvas>
   <canvas id="tooltipCanvas" aria-hidden="true"></canvas>
+  <!-- 进入游戏时的圆形揭开动画(中心圆放大,露出下面的游戏界面) -->
+  <div id="entryreveal" class="hidden" aria-hidden="true"></div>
 
   <!-- ============ 游玩 HUD ============ -->
   <div id="hud" class="hidden">

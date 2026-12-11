@@ -240,6 +240,8 @@ async function main(): Promise<void> {
     // 先选地图 → 再点准备 → 花园
     const readyInitiallyDisabled = await cdp.eval(`document.getElementById('readybtn').disabled`);
     allOk = check('未选地图时准备按钮禁用', readyInitiallyDisabled === true) && allOk;
+    const revealReady = await cdp.eval(`(() => { const el = document.getElementById('entryreveal'); return !!el && el.classList.contains('hidden') && Number(getComputedStyle(el).zIndex) >= 60; })()`);
+    allOk = check('进入游戏圆形揭开层已就绪', revealReady === true) && allOk;
     await cdp.eval(`document.getElementById('map-garden').click()`);
     const readyAfterSelect = await cdp.eval(`document.getElementById('readybtn').disabled`);
     allOk = check('选择地图后准备按钮可用', readyAfterSelect === false) && allOk;
@@ -547,7 +549,57 @@ async function main(): Promise<void> {
     await new Promise((r) => setTimeout(r, 700));
     const desertInfo = (await cdp.eval(`({ id: window.__map.mapId, x: Math.round(window.__glorr.x), y: Math.round(window.__glorr.y), zone: document.getElementById('zonetext').textContent })`)) as { id: string; x: number; y: number; zone: string };
     allOk = check('切换到沙漠地图(独立刷怪/HUD)', desertInfo.id === 'desert' && Math.abs(desertInfo.y - 900) < 220 && desertInfo.zone === '绿洲', JSON.stringify(desertInfo)) && allOk;
+
+    // 死亡/复活:必须在当前地图复活,且出生点压着回花园传送门时不能立刻弹走
+    await cdp.eval(`window.__map.killSelf()`);
+    await new Promise((r) => setTimeout(r, 80));
+    const deathFx = (await cdp.eval(`({ id: window.__map.mapId, fx: window.__map.fx })`)) as { id: string; fx: { deathHead: boolean } };
+    allOk = check('死亡时头部动画已启动', deathFx.fx?.deathHead === true, JSON.stringify(deathFx)) && allOk;
+    await cdp.eval(`window.__map.forceRespawn()`);
+    await new Promise((r) => setTimeout(r, 300));
+    const respawnMap = (await cdp.eval(`({ id: window.__map.mapId, y: Math.round(window.__map.playerPos.y), fx: window.__map.fx })`)) as { id: string; y: number; fx: { deathHead: boolean } };
+    allOk = check('非花园地图死亡后在原地图复活', respawnMap.id === 'desert' && Math.abs(respawnMap.y - 900) < 220, JSON.stringify(respawnMap)) && allOk;
+    allOk = check('复活后清除死亡头部动画', respawnMap.fx?.deathHead === false) && allOk;
+    await new Promise((r) => setTimeout(r, 3000));
+    const mapAfterWait = await cdp.eval(`window.__map.mapId`);
+    allOk = check('复活后不会被出生点传送门弹回花园', mapAfterWait === 'desert', String(mapAfterWait)) && allOk;
+
+    // 磁力天赋:每级永久扩大拾取范围
+    const magnet = (await cdp.eval(`(() => {
+      const core = window.__glorr;
+      const prev = { ...core.talents };
+      const r0 = window.__map.pickupRadius;
+      core.applyTalents({ ...prev, magnet: 3 });
+      const r1 = window.__map.pickupRadius;
+      core.applyTalents(prev);
+      return { r0, r1 };
+    })()`)) as { r0: number; r1: number };
+    allOk = check('磁力天赋增加拾取范围', magnet.r1 >= magnet.r0 + 60, `${magnet.r0} → ${magnet.r1}`) && allOk;
+
+    // 治疗花瓣:副槽也要持续回血(通过存档注入后恢复,不污染玩家存档)
+    const healStart = (await cdp.eval(`(() => {
+      const core = window.__glorr;
+      window.__healPrev = core.exportSave();
+      const sub = Array(20).fill(null);
+      sub[0] = { id: 'honey', rarity: 2 };
+      core.applyCloudSave({ inv: window.__healPrev.inv, slotsList: window.__healPrev.slotsList, subSlotsList: sub });
+      // 测试期间免疫怪物伤害,避免回血尚未体现就被打死
+      window.__healInvuln = core.invulnUntil;
+      core.invulnUntil = core.time + 8;
+      core.hp = 10;
+      return { hp: core.hp, regen: window.__map.regenPerSec };
+    })()`)) as { hp: number; regen: number };
+    await new Promise((r) => setTimeout(r, 900));
+    const hpAfter = await cdp.eval(`window.__glorr.hp`) as number;
+    allOk = check('治疗花瓣持续回血生效', healStart.regen > 0 && hpAfter > healStart.hp + 5, `regen=${healStart.regen} hp ${healStart.hp} → ${hpAfter}`) && allOk;
+    await cdp.eval(`(() => { const c = window.__glorr; c.applyCloudSave(window.__healPrev); c.invulnUntil = window.__healInvuln; delete window.__healPrev; delete window.__healInvuln; return true; })()`);
+
+    // 动画钩子:击杀怪物后立刻登记 0.1s 死亡残影
+    const mobFx = await cdp.eval(`(() => { const before = window.__map.fx.mobDeaths; const ok = window.__map.killFirstMob(); return { before, after: window.__map.fx.mobDeaths, ok }; })()`) as { before: number; after: number; ok: boolean } | null;
+    allOk = check('怪物死亡残影动画已登记', mobFx?.ok === true && mobFx.after > mobFx.before, JSON.stringify(mobFx)) && allOk;
+
     await cdp.eval(`window.__map.switchMap('garden')`);
+    await new Promise((r) => setTimeout(r, 400));
     await new Promise((r) => setTimeout(r, 400));
 
     // 迷宫连通性(静态):从出生点洪泛,全部通道可达 + 全部传送门可达(空气墙/死区回归检测)

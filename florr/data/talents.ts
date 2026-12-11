@@ -13,7 +13,7 @@ export interface TalentDef {
 
 export const TALENTS: TalentDef[] = [
   { id: 'speed',    name: '疾跑', en: 'Speed',    max: 5, baseCost: 1, desc: '技能「疾跑」持续更久、冷却更短', src: 'est' },
-  { id: 'magnet',   name: '磁力', en: 'Magnet',   max: 5, baseCost: 1, desc: '技能「磁铁」持续更久、冷却更短', src: 'est' },
+  { id: 'magnet',   name: '磁力', en: 'Magnet',   max: 5, baseCost: 1, desc: '每级永久扩大掉落物拾取范围', src: 'est' },
   { id: 'heal',     name: '愈合', en: 'Heal',     max: 5, baseCost: 1, desc: '技能「治疗」持续更久、冷却更短', src: 'est' },
   { id: 'hp',       name: '生命', en: 'Health',   max: 8, baseCost: 1, desc: '每级 +8% 最大生命', src: 'wiki' },
   { id: 'dmg',      name: '锋利', en: 'Damage',   max: 8, baseCost: 1, desc: '每级 +6% 花瓣伤害', src: 'wiki' },

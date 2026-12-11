@@ -16,6 +16,8 @@
   <!-- 面板/提示层放在 game-surface 外,避开 HUD 的 z-index 上下文 -->
   <canvas id="panelCanvas" aria-hidden="true"></canvas>
   <canvas id="tooltipCanvas" aria-hidden="true"></canvas>
+  <!-- 进入游戏时的圆形揭开动画(中心圆放大,露出下面的游戏界面) -->
+  <div id="entryreveal" class="hidden" aria-hidden="true"></div>
 
   <!-- ============ 游玩 HUD ============ -->
   <div id="hud" class="hidden">

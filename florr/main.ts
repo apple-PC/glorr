@@ -294,6 +294,8 @@ let lastSaveAt = 0;
 let cloudSyncAcc = 0;
 let fpsFrames = 0;
 let fpsAcc = 0;
+/** 进入游戏的圆形揭开动画句柄 */
+let revealRaf = 0;
 // 只有成功读取云端档案后才允许上传,避免本机新档覆盖账号旧档
 let cloudReady = false;
 let lastCloudInvSig = '';
@@ -349,6 +351,7 @@ sim.onYou = (s) => {
   }
   const selfEnt = sim.selfEnt();
   if (selfEnt && (!prev || prev.dead) && !s.dead) {
+    renderer.clearDeathHead();
     self.x = selfEnt.x; self.y = selfEnt.y;
     self.ang = -Math.PI / 2;
     camera.snapTo(self.x, self.y);
@@ -371,10 +374,14 @@ sim.onEv = (k, v) => {
     case 'death':
       sfx.play('death');
       particles.burst(self.x, self.y, '#ff8fb3', 26, 230, 5);
+      renderer.showDeathHead(self.x, self.y, self.ang);
       // 还原阶段沿用现行规则(死亡不掉落);按 wiki 校准在阶段 B
       ui.showDeath(sim.self?.level ?? 1, sim.self?.kills ?? 0, '');
       break;
-    case 'respawn': ui.hideDeath(); break;
+    case 'respawn':
+      renderer.clearDeathHead();
+      ui.hideDeath();
+      break;
     case 'pickup': sfx.play('pickup'); break;
     case 'break': {
       const ang = self.slotAngles[v ?? 0] ?? 0;
@@ -390,6 +397,8 @@ sim.onEv = (k, v) => {
 
 sim.onEntGone = (e) => {
   if (e.kind === 'm') {
+    // 怪物本体消失后保留 0.1s 变红放大残影
+    renderer.addMobDeath(e);
     // 死亡爆发随体型放大:大怪碎得更有分量
     const r = e.r ?? 24;
     const n = Math.min(64, Math.round(12 + r * 0.5));
@@ -500,6 +509,37 @@ const START_SHOWCASE: { id: string; rarity: number }[] = [
   { id: 'wing', rarity: 2 },
 ];
 
+/** 进入游戏:屏幕中央的圆快速放大,把下面的游戏界面揭开 */
+function playEntryReveal(): void {
+  const el = document.getElementById('entryreveal');
+  if (!el) return;
+  if (revealRaf) cancelAnimationFrame(revealRaf);
+  el.classList.remove('hidden');
+  const started = performance.now();
+  const duration = 620;
+  const maxR = Math.hypot(window.innerWidth, window.innerHeight) / 2 + 12;
+  const step = () => {
+    const p = Math.min(1, (performance.now() - started) / duration);
+    const e = 1 - Math.pow(1 - p, 3);
+    const r = Math.max(1, maxR * e);
+    el.style.background = `radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 0px, rgba(0,0,0,0) ${r}px, #101a12 ${r}px)`;
+    if (p < 1) {
+      revealRaf = requestAnimationFrame(step);
+    } else {
+      el.classList.add('hidden');
+      el.style.background = '';
+      revealRaf = 0;
+    }
+  };
+  step();
+}
+
+function cancelEntryReveal(): void {
+  if (revealRaf) cancelAnimationFrame(revealRaf);
+  revealRaf = 0;
+  document.getElementById('entryreveal')?.classList.add('hidden');
+}
+
 readyBtn.addEventListener('click', () => {
   if (!startMap) {
     ui.toast(t('common.readySelect'));
@@ -515,6 +555,7 @@ readyBtn.addEventListener('click', () => {
   menuBg.stop();
   ui.loadTalents();
   if (id !== sim.mapId) sim.switchMap(id);
+  playEntryReveal();
   void uploadStats();
 });
 
@@ -582,6 +623,8 @@ function settingsOpen(): boolean {
 function quitToMenu(): void {
   if (!running && document.getElementById('hud')!.classList.contains('hidden')) return;
   running = false;
+  cancelEntryReveal();
+  renderer.clearDeathHead();
   void uploadStats(); // 退出前把经验/时长写入云端排行榜
   ui.hideHud();
   ui.hideDeath();
@@ -791,6 +834,17 @@ g.__map = {
   observedLatency: sim.lastLatencyMs,
   get minimapZones() { return ui.isMinimapZones(); },
   get mapId() { return sim.mapId; },
+  get playerPos() { return { x: sim.selfEnt()?.x ?? 0, y: sim.selfEnt()?.y ?? 0 }; },
+  get fx() { return renderer.fxCounts; },
+  get regenPerSec() { return sim.regenPerSec(); },
+  get pickupRadius() { return sim.pickupRadiusNow(); },
+  killSelf(): void {
+    const core = sim as unknown as { killPlayer(): void };
+    core.killPlayer();
+  },
+  forceRespawn(): void {
+    sim.send({ t: 'respawn' });
+  },
   get slots() {
     const s = sim.self;
     return {

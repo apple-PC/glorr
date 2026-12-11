@@ -412,6 +412,7 @@ export function drawMob(
   t: number,
   hpPct: number,
   hitFlash: number,
+  opts?: { tint?: string; noLabel?: boolean },
 ): void {
   const def = MOBS[speciesIdx];
   if (!def) return;
@@ -420,7 +421,7 @@ export function drawMob(
   ctx.rotate(ang + Math.PI / 2);
 
   const r = radius;
-  const body = def.color;
+  const body = opts?.tint ?? def.color;
 
   // 稀有度光环(究极以上)
   if (rarity >= 5) {
@@ -964,24 +965,26 @@ export function drawMob(
   }
   ctx.restore();
 
-  // 名字 + 稀有度 + 血条(florr 风格,常显)
-  const nm = localizedName(def.name, def.en);
-  const rc = rarity === 0 ? '#e8e8e8' : RARITY_COLORS[rarity] ?? '#e8e8e8';
-  ctx.save();
-  ctx.font = '700 12px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-  ctx.strokeText(nm, x, y - radius - 26);
-  ctx.fillStyle = '#fff';
-  ctx.fillText(nm, x, y - radius - 26);
-  ctx.font = '700 9.5px system-ui, sans-serif';
-  const rarityLabel = rarityName(rarity);
-  ctx.strokeText(rarityLabel, x, y - radius - 14);
-  ctx.fillStyle = rc;
-  ctx.fillText(rarityLabel, x, y - radius - 14);
-  ctx.restore();
-  drawBar(ctx, x, y - radius - 4, radius * 2.2, hpPct);
+  // 名字 + 稀有度 + 血条(florr 风格,常显);死亡残影不显示
+  if (!opts?.noLabel) {
+    const nm = localizedName(def.name, def.en);
+    const rc = rarity === 0 ? '#e8e8e8' : RARITY_COLORS[rarity] ?? '#e8e8e8';
+    ctx.save();
+    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.strokeText(nm, x, y - radius - 26);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(nm, x, y - radius - 26);
+    ctx.font = '700 9.5px system-ui, sans-serif';
+    const rarityLabel = rarityName(rarity);
+    ctx.strokeText(rarityLabel, x, y - radius - 14);
+    ctx.fillStyle = rc;
+    ctx.fillText(rarityLabel, x, y - radius - 14);
+    ctx.restore();
+    drawBar(ctx, x, y - radius - 4, radius * 2.2, hpPct);
+  }
 }
 
 /** 颜色明暗调整 */

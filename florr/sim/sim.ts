@@ -21,6 +21,10 @@ import { lang, onLangChange } from '@/i18n';
 const TAU = Math.PI * 2;
 const SAVE_KEY = 'glorr.save';
 const ACCOUNT_KEY = 'glorr.currentAccount';
+/** 磁力天赋每级永久增加的拾取半径(世界单位) */
+const MAGNET_TALENT_BONUS = 22;
+/** 花瓣进入拾取范围后吸附到花心的时间(秒) */
+const PICKUP_ATTRACT_TIME = 0.2;
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
   return Math.hypot(ax - bx, ay - by);
@@ -108,6 +112,10 @@ interface DropEnt {
   bornAt: number;
   /** 掉落物出现后约 0.5s 才可拾取(florr 机制) */
   pickableAt: number;
+  /** 进入拾取范围后的吸附进度(秒):0.2s 内靠近玩家并缩小 */
+  attractT?: number;
+  attractFromX?: number;
+  attractFromY?: number;
 }
 interface ProjEnt {
   id: number;
@@ -163,6 +171,8 @@ export class LocalSim implements GameConn {
   /** 当前地图 id(花园/沙漠/海洋/下水道/工厂) */
   mapId = 'garden';
   private mapCooldown = 0;
+  /** 传送门是否就绪:出生/重生点若正好压在传送门上,必须先离开再返回,避免刚复活就被送回花园 */
+  private portalArmed = false;
 
   private name = lang() === 'en' ? 'You' : '你';
   private x = 0;
@@ -397,6 +407,27 @@ export class LocalSim implements GameConn {
     return 1 + 0.06 * (this.talents.dmg ?? 0);
   }
 
+  /** 当前装备(含副槽)的每秒治疗量,供模拟与自检共用 */
+  regenPerSec(): number {
+    let heal = 0;
+    for (const s of [...this.slotList, ...this.subSlotList]) {
+      if (!s || s.broken) continue;
+      const def = getPetal(s.id);
+      if (def.onHitHeal && !def.healPerSec) continue; // 玫瑰是命中回血,不做被动再生
+      heal += petalHealPerSec(def, s.rarity);
+    }
+    return heal;
+  }
+
+  /** 当前实际拾取半径:花瓣加成 + 磁力天赋永久加成 + 技能临时加成 */
+  pickupRadiusNow(): number {
+    const equipped = [...this.slotList, ...this.subSlotList].filter(
+      (s): s is SlotState => !!s && !s.broken,
+    );
+    const skill = this.time < this.magnetUntil ? 120 : 0;
+    return pickupRadius(equipped) + MAGNET_TALENT_BONUS * (this.talents.magnet ?? 0) + skill;
+  }
+
   renderPos(e: EntState): [number, number] {
     return [e.x, e.y];
   }
@@ -428,12 +459,25 @@ export class LocalSim implements GameConn {
     if (!this.dead) this.updatePlayer(dt);
     this.mapCooldown = Math.max(0, this.mapCooldown - dt);
     if (!this.dead && this.mapCooldown <= 0) {
-      for (const p of mapData(this.mapId).portals) {
+      const portals = mapData(this.mapId).portals;
+      let switched = false;
+      for (const p of portals) {
         if (!p.to) continue;
-        if (Math.hypot(this.x - p.x, this.y - p.y) < 52) {
+        const d = Math.hypot(this.x - p.x, this.y - p.y);
+        // 只有“离开传送圈后再踩上去”才算主动传送,防止在出生/复活点反复弹回花园
+        if (d < 52 && this.portalArmed) {
           this.switchMap(p.to);
+          switched = true;
           break;
         }
+      }
+      if (!switched) {
+        // 迟滞 66px:彻底离开传送圈后才重新武装,在边缘抖动不会反复触发
+        let clear = true;
+        for (const p of portals) {
+          if (p.to && Math.hypot(this.x - p.x, this.y - p.y) < 66) { clear = false; break; }
+        }
+        if (clear) this.portalArmed = true;
       }
     }
     this.updateMobs(dt);
@@ -442,7 +486,7 @@ export class LocalSim implements GameConn {
     this.updateBroken(dt);
     this.updateProjectiles(dt);
     this.updateWebs();
-    this.updateDrops();
+    this.updateDrops(dt);
     this.maintainMobs();
     this.syncEnts();
     this.emitYou();
@@ -482,13 +526,8 @@ export class LocalSim implements GameConn {
       this.vx *= 0.2;
       this.vy *= 0.2;
     }
-    // 治疗类花瓣持续回血
-    let heal = 0;
-    for (const s of this.slotList) {
-      if (!s) continue;
-      const def = getPetal(s.id);
-      if (def.healPerSec) heal += petalHealPerSec(def, s.rarity);
-    }
+    // 治疗类花瓣持续回血:主/副槽都计入(副槽也是随身花瓣),破碎的不再回血
+    const heal = this.regenPerSec();
     if (heal > 0) this.hp = Math.min(this.maxHp, this.hp + heal * dt);
     if (this.time < this.healUntil) this.hp = Math.min(this.maxHp, this.hp + 30 * dt);
     // 中毒(蜘蛛)
@@ -545,6 +584,9 @@ export class LocalSim implements GameConn {
     this.hp = this.maxHp;
     this.invulnUntil = this.time + C.PLAYER.spawnInvuln;
     this.respawnAt = 0;
+    // 在原地图复活;出生点若压着传送圈,不立即弹回花园
+    this.mapCooldown = 2;
+    this.portalArmed = false;
     this.slowUntil = 0;
     // 死亡不掉落:保留装备与背包,重置耐久与冷却
     for (const s of this.slotList) {
@@ -803,6 +845,8 @@ export class LocalSim implements GameConn {
     this.vy = 0;
     this.invulnUntil = this.time + C.PLAYER.spawnInvuln;
     this.mapCooldown = 2;
+    // 传送落点可能正好是下一张图的传送圈:必须走出圈再进入才再次传送
+    this.portalArmed = false;
     this.maintainMobs();
     this.syncEnts();
     this.emitYou();
@@ -1181,8 +1225,8 @@ export class LocalSim implements GameConn {
     }
   }
 
-  private updateDrops(): void {
-    const pr = pickupRadius(this.slotList) + (this.time < this.magnetUntil ? 120 : 0);
+  private updateDrops(dt: number): void {
+    const pr = this.pickupRadiusNow();
     for (const d of this.drops.values()) {
       const limit = C.DROP_DESPAWN[d.rarity] ?? 30;
       if (Number.isFinite(limit) && this.time - d.bornAt > limit) {
@@ -1190,10 +1234,25 @@ export class LocalSim implements GameConn {
         this.ents.delete(d.id);
         continue;
       }
-      if (this.dead) continue;
-      if (this.time < d.pickableAt) continue;
-      if (this.inv.length >= C.PLAYER.invCap) continue;
-      if (dist2(d.x, d.y, this.x, this.y) <= pr * pr) {
+      if (this.dead || this.time < d.pickableAt || this.inv.length >= C.PLAYER.invCap) {
+        // 不可拾取时取消吸附,花瓣停在地面
+        d.attractT = undefined;
+        continue;
+      }
+      const inRange = dist2(d.x, d.y, this.x, this.y) <= pr * pr;
+      if (d.attractT === undefined && !inRange) continue;
+      if (d.attractT === undefined) {
+        d.attractT = 0;
+        d.attractFromX = d.x;
+        d.attractFromY = d.y;
+      }
+      d.attractT += dt;
+      // 0.2s 内从拾取圈边缘平滑飞向花心,同时渲染层按同一进度缩小
+      const p = Math.min(1, d.attractT / PICKUP_ATTRACT_TIME);
+      const ease = p * p * (3 - 2 * p);
+      d.x = (d.attractFromX ?? d.x) + (this.x - (d.attractFromX ?? d.x)) * ease;
+      d.y = (d.attractFromY ?? d.y) + (this.y - (d.attractFromY ?? d.y)) * ease;
+      if (p >= 1 || dist2(d.x, d.y, this.x, this.y) < 10 * 10) {
         this.inv.push({ uid: this.nextUid++, id: d.petalId, rarity: d.rarity });
         this.drops.delete(d.id);
         this.ents.delete(d.id);
@@ -1396,9 +1455,16 @@ export class LocalSim implements GameConn {
       if (!e) {
         e = { kind: 'd', x: d.x, y: d.y, px: d.x, py: d.y, stamp: now, bornAt: now };
         this.ents.set(d.id, e);
+      } else {
+        e.px = e.x;
+        e.py = e.y;
+        e.x = d.x;
+        e.y = d.y;
+        e.stamp = now;
       }
       e.petalId = d.petalId;
       e.rarity = d.rarity;
+      e.attractPct = d.attractT === undefined ? undefined : Math.min(1, d.attractT / PICKUP_ATTRACT_TIME);
     }
 
     for (const p of this.projs.values()) {

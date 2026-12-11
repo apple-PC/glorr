@@ -78,7 +78,7 @@ const D: Record<string, Entry> = {
   'talent.hp': { zh: '生命', en: 'Health' },
   'talent.dmg': { zh: '锋利', en: 'Sharpness' },
   'talent.desc.speed': { zh: '技能「疾跑」持续更久、冷却更短', en: 'Sprint lasts longer and recharges faster' },
-  'talent.desc.magnet': { zh: '技能「磁铁」持续更久、冷却更短', en: 'Magnet lasts longer and recharges faster' },
+  'talent.desc.magnet': { zh: '每级永久扩大掉落物拾取范围', en: 'Permanently increases pickup range per level' },
   'talent.desc.heal': { zh: '技能「治疗」持续更久、冷却更短', en: 'Healing lasts longer and recharges faster' },
   'talent.desc.hp': { zh: '每级 +8% 最大生命', en: '+8% maximum HP per level' },
   'talent.desc.dmg': { zh: '每级 +6% 花瓣伤害', en: '+6% petal damage per level' },

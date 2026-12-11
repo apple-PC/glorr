@@ -6,7 +6,7 @@ import { getGardenCanvas } from '@/view/garden';
 import { MOBS } from '@/data/mobs';
 import { getPetal, orbitRadius, rotationSpeed } from '@/data/petals';
 import type { Camera } from '@/view/camera';
-import type { GameConn } from '@/sim/conn';
+import type { EntState, GameConn } from '@/sim/conn';
 import { drawDirectionArrow, drawFlower, drawMob, drawPetal, drawPetalIcon } from '@/view/sprites';
 import { clamp, lerp, smoothstep, TAU } from '@/sim/math';
 
@@ -36,8 +36,28 @@ export interface FloatText {
 const ZONE_TINT: Record<string, string> = {};
 void ZONE_TINT;
 
+interface MobDeathFx {
+  species: number;
+  x: number;
+  y: number;
+  r: number;
+  rarity: number;
+  ang: number;
+  at: number;
+}
+interface DeathHeadFx {
+  x: number;
+  y: number;
+  ang: number;
+  at: number;
+}
+
 export class Renderer {
   private mobAngles = new Map<number, number>();
+  /** 怪物死亡的 0.1s 残影:变红 + 放大 + 渐隐 */
+  private mobDeaths: MobDeathFx[] = [];
+  /** 玩家死亡时头部保持原地,0.5s 内平滑倾斜 45° */
+  private deathHead: DeathHeadFx | null = null;
   private currentMap = 'garden';
   floats: FloatText[] = [];
   /** 显示伤害数字 */
@@ -71,6 +91,37 @@ export class Renderer {
 
   addFloat(x: number, y: number, text: string, color = '#fff'): void {
     this.floats.push({ x, y, text, life: 1.2, color });
+  }
+
+  /** 怪物死亡瞬间:在 0.1s 内变红、放大、渐透明 */
+  addMobDeath(e: EntState): void {
+    if (e.kind !== 'm' || e.species === undefined) return;
+    const mvx = e.x - e.px;
+    const mvy = e.y - e.py;
+    this.mobDeaths.push({
+      species: e.species,
+      x: e.x,
+      y: e.y,
+      r: e.r ?? 24,
+      rarity: e.rarity ?? 0,
+      ang: Math.hypot(mvx, mvy) > 0.4 ? Math.atan2(mvy, mvx) : 0,
+      at: performance.now(),
+    });
+    if (this.mobDeaths.length > 48) this.mobDeaths.shift();
+  }
+
+  /** 玩家死亡:头部留在原地并平滑旋转 45° */
+  showDeathHead(x: number, y: number, ang: number): void {
+    this.deathHead = { x, y, ang, at: performance.now() };
+  }
+
+  clearDeathHead(): void {
+    this.deathHead = null;
+  }
+
+  /** 自检钩子:当前活跃动画数量 */
+  get fxCounts(): { mobDeaths: number; deathHead: boolean } {
+    return { mobDeaths: this.mobDeaths.length, deathHead: !!this.deathHead };
   }
 
   /** 世界层:底图 + 地形 + 区域标签 */
@@ -270,15 +321,30 @@ export class Renderer {
       let alpha = 1;
       if (Number.isFinite(limit) && age > limit - 2) alpha = clamp((limit - age) / 2, 0, 1);
       if (alpha <= 0) continue;
+      // 掉落出场:0.5s 从地面旋转着放大;拾取时被吸向花心并同步缩小
+      const spawnP = clamp(Math.max(0, age) / 0.5, 0, 1);
+      const spawnEase = 1 - Math.pow(1 - spawnP, 3);
+      const attract = clamp(e.attractPct ?? 0, 0, 1);
       // 掉落物 = 稀有度底色的方形卡片(图标 + 名称 + 品质),轻微呼吸
       const def = getPetal(e.petalId);
       const bg = RARITY_COLORS[rarity] ?? '#8a8f95';
       const fg = textOn(bg);
       const breath = 1 + 0.05 * Math.sin(time * 3 + rx * 0.01 + ry * 0.007);
       const S = 78;
+      if (spawnP < 1) {
+        ctx.save();
+        ctx.globalAlpha = alpha * (1 - spawnP) * 0.35;
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.ellipse(rx, ry + 34, 28 - spawnP * 10, 8 - spawnP * 3, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.save();
-      ctx.translate(rx, ry);
-      ctx.scale(breath, breath);
+      ctx.translate(rx, ry + (1 - spawnEase) * 18);
+      ctx.rotate(spawnP < 1 ? spawnEase * TAU : attract * 0.6);
+      const scale = (0.18 + 0.82 * spawnEase) * (1 - 0.85 * attract) * breath;
+      ctx.scale(scale, scale * (0.55 + 0.45 * spawnEase));
       ctx.globalAlpha = alpha;
       ctx.fillStyle = bg;
       ctx.strokeStyle = 'rgba(0,0,0,0.55)';
@@ -320,6 +386,25 @@ export class Renderer {
         this.mobAngles.set(id, ang);
       }
       drawMob(ctx, e.species, rx, ry, mobRadius, ang, e.rarity ?? 0, time, e.hpPct ?? 1, e.hitFlash ?? 0);
+    }
+
+    // 怪物死亡残影:0.1s 内同时变红、放大、渐透明,然后消失
+    const nowMs = performance.now();
+    for (let i = this.mobDeaths.length - 1; i >= 0; i--) {
+      const fx = this.mobDeaths[i];
+      const p = (nowMs - fx.at) / 100;
+      if (p >= 1) { this.mobDeaths.splice(i, 1); continue; }
+      if (!this.inView(cam, fx.x, fx.y, fx.r + 80)) continue;
+      ctx.save();
+      ctx.globalAlpha = 1 - p;
+      ctx.translate(fx.x, fx.y);
+      const grow = 1 + 0.35 * p;
+      ctx.scale(grow, grow);
+      drawMob(ctx, fx.species, 0, 0, fx.r, fx.ang, fx.rarity, time, 0, 0, {
+        tint: '#ff3b3b',
+        noLabel: true,
+      });
+      ctx.restore();
     }
 
     // 其他玩家
@@ -387,11 +472,28 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 朝向箭头(花朵下方,指示移动方向)
-    drawDirectionArrow(ctx, self.x, self.y, self.pointerAng, self.pointerLen, 0.6);
+    // 死亡时花瓣/箭头消失,头部留在原地倾斜;活着则照常绘制
+    const dead = net.self?.dead === true;
+    if (!dead) {
+      drawDirectionArrow(ctx, self.x, self.y, self.pointerAng, self.pointerLen, 0.6);
+      // 自己(最上层)
+      this.drawPlayerWithPetals(ctx, self.x, self.y, self.ang, '', self.hpPct, net.self?.slotList ?? [], time, true, self.invuln ? 1 : 0, self.slotAngles, net.stanceScale());
+    } else {
+      this.drawDeathHead(ctx);
+    }
+  }
 
-    // 自己(最上层)
-    this.drawPlayerWithPetals(ctx, self.x, self.y, self.ang, '', self.hpPct, net.self?.slotList ?? [], time, true, self.invuln ? 1 : 0, self.slotAngles, net.stanceScale());
+  /** 死亡头部:0.5s 内平滑旋转 45°,之后保持倾斜直到复活 */
+  private drawDeathHead(ctx: CanvasRenderingContext2D): void {
+    const fx = this.deathHead;
+    if (!fx) return;
+    const p = clamp((performance.now() - fx.at) / 500, 0, 1);
+    const ease = p * p * (3 - 2 * p);
+    ctx.save();
+    ctx.translate(fx.x, fx.y);
+    ctx.rotate(ease * Math.PI / 4);
+    drawFlower(ctx, 0, 0, 18, fx.ang, { color: '#f0d064' });
+    ctx.restore();
   }
 
   /** 绘制花朵 + 轨道花瓣(自己也用同一套逻辑) */

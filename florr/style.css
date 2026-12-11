@@ -28,6 +28,15 @@ html, body {
 #panelCanvas { z-index: 4; }
 #tooltipCanvas { z-index: 5; }
 
+/* 进入游戏:中心圆放大揭开,结束前遮住 HUD,结束后露出完整游戏界面 */
+#entryreveal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  background: #101a12;
+}
+
 .hidden { display: none !important; }
 
 /* 通用深色面板 */

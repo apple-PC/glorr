@@ -277,6 +277,8 @@ export class Ui {
   /** 语言切换后刷新动态文案(静态节点由 applyI18n 处理) */
   refreshI18n(): void {
     applyI18n();
+    // 已弹出的提示是生成时的语言快照,切语言时直接清掉,避免英文界面残留中文
+    this.toastsEl.replaceChildren();
     this.refreshCloudStatus();
     if (this.guestLevel > 0) this.renderGuestInherit();
     const chipNameEl = document.getElementById('chipname');

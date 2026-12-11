@@ -25,6 +25,8 @@ export interface EntState {
   r?: number;
   /** 受击闪白剩余秒数 */
   hitFlash?: number;
+  /** 拾取吸附动画进度 0..1(由模拟按 0.2s 推进) */
+  attractPct?: number;
 }
 
 export interface SelfState {
