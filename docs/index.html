@@ -6,9 +6,9 @@
   <title>glorr — 社区共创花瓣对战</title>
   <meta name="description" content="glorr:开源社区共创的 Florr 式多人实时花瓣对战游戏" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%23ffd94d'/><circle cx='16' cy='6' r='5' fill='%23ff8fb3'/><circle cx='16' cy='26' r='5' fill='%23ff8fb3'/><circle cx='6' cy='16' r='5' fill='%23ff8fb3'/><circle cx='26' cy='16' r='5' fill='%23ff8fb3'/></svg>" />
-  <script type="module" crossorigin src="./assets/index-DhXRExPy.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/cloud-BRVCGnut.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-DWV3O9xj.css">
+  <script type="module" crossorigin src="./assets/index-CAd5TNkS.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/cloud-DuYhvr-u.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-CAoxcRh3.css">
 </head>
 <body>
   <div id="game-surface" aria-label="游戏画面">
@@ -222,6 +222,8 @@
       <input id="acc-pass" type="password" data-i18n-placeholder="account.password" placeholder="密码(至少 6 位)" autocomplete="current-password" />
       <div id="acc-msg" class="accmsg"></div>
       <button id="acc-go" class="greenbtn big" data-i18n="account.login">登录</button>
+      <label class="accauto"><input type="checkbox" id="autologin" /><span data-i18n="menu.autoLogin">自动登录</span></label>
+      <div id="accautocount" class="accautocount hidden"></div>
       <div class="accserver"><span data-i18n="settings.server">当前服务器:</span><b id="acc-server-name">—</b><a href="#" id="acc-server-switch" data-i18n="menu.account">切换</a></div>
       <div class="accnote" id="acc-server-note"></div>
       <div class="acchint" data-i18n="account.cloudReady">名称只在创建账号时设置;等级与花瓣保存在服务器,换设备登录即继承</div>
@@ -283,6 +285,7 @@
     <div class="sp-hd" data-i18n="menu.nearby">周边人数:0 · 掉落概率:100.00%</div>
     <div class="sp-row"><span>You're <b data-i18n="menu.online">Online</b></span><span>US <b>--</b> EU <b>--</b></span></div>
     <div class="sp-row"><span><span data-i18n="menu.ping">帧率</span> <b id="spfps">60</b> · <span data-i18n="menu.latency">延迟</span> <b id="splatency">0 毫秒</b></span></div>
+    <div class="sp-row"><span><span data-i18n="menu.lastUpload">上次上传</span> <b id="splastupload">—</b></span></div>
   </div>
 
   <!-- ============ 加载屏 ============ -->

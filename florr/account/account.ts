@@ -3,7 +3,7 @@
 import { RARITY_COLORS, START_KIT, rarityName } from '@/data/rules';
 import { getPetal } from '@/data/petals';
 import { applyI18n, t } from '@/i18n';
-import { cloudAuth, clearSession, fetchProfile, isConfigured, loadConfig, loadSession } from '@/cloud/cloud';
+import { cloudAuth, clearSession, fetchLeaderboard, fetchProfile, isConfigured, loadConfig, loadSession, type BoardSort } from '@/cloud/cloud';
 
 const USERS_KEY = 'glorr.users';
 const CUR_KEY = 'glorr.currentAccount';
@@ -324,10 +324,57 @@ function logout(): void {
   showAuth();
 }
 
+// ---------- 内嵌排行榜(不跳转主游戏界面) ----------
+
+let boardSort: BoardSort = 'totalXp';
+
+async function loadBoard(): Promise<void> {
+  const list = $('acc-board-list');
+  const msg = $('acc-board-msg');
+  list.innerHTML = '';
+  if (!isConfigured()) { msg.textContent = t('board.off'); return; }
+  msg.textContent = t('common.loading') + '…';
+  try {
+    const rows = await fetchLeaderboard(boardSort);
+    msg.textContent = rows.length ? '' : t('board.empty');
+    for (const [i, r] of rows.entries()) {
+      const value = boardSort === 'playSeconds'
+        ? t('board.time', { h: Math.floor(r.playSeconds / 3600), m: Math.floor((r.playSeconds % 3600) / 60) })
+        : String(boardSort === 'kills' ? r.kills : Math.floor(r.totalXp));
+      const row = document.createElement('div');
+      row.className = 'brow';
+      row.innerHTML = `<span>${i + 1}</span><span></span><span>${r.level}</span><span></span>`;
+      (row.children[1] as HTMLElement).textContent = r.name;
+      (row.children[3] as HTMLElement).textContent = value;
+      list.appendChild(row);
+    }
+  } catch (e) {
+    msg.textContent = t('board.fail', { msg: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+function bindBoard(): void {
+  const panel = $('acc-board-panel');
+  $('acc-board').addEventListener('click', () => {
+    const show = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !show);
+    $('acc-board').textContent = show ? t('common.close') : t('common.leaderboard');
+    if (show) void loadBoard();
+  });
+  document.querySelectorAll<HTMLElement>('#acc-board-tabs .btab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      boardSort = tab.dataset.sort as BoardSort;
+      document.querySelectorAll('#acc-board-tabs .btab').forEach((b) => b.classList.remove('active'));
+      tab.classList.add('active');
+      void loadBoard();
+    });
+  });
+}
+
 // ---------- 绑定 ----------
 
 function bind(): void {
-  $('acc-board').addEventListener('click', () => { location.href = '../?board=1'; });
+  bindBoard();
   $('tab-login').addEventListener('click', () => setMode('login'));
   $('tab-register').addEventListener('click', () => setMode('register'));
   $('acc-go').addEventListener('click', () => void submit());

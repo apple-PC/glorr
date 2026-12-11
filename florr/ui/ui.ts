@@ -837,7 +837,6 @@ export class Ui {
     }
 
     if (first) {
-      this.hud.classList.remove('hidden');
       this.addSysChat(t('hud.welcome'), 'hud.welcome');
     }
 
@@ -1065,6 +1064,10 @@ export class Ui {
   hideLoading(): void {
     document.getElementById('loadingscreen')!.classList.add('hidden');
   }
+
+  /** HUD 显隐只由游戏流程控制(进入游戏显示/退出游戏隐藏),不再随 setSelf 首次回调变化 */
+  showHud(): void { this.hud.classList.remove('hidden'); }
+  hideHud(): void { this.hud.classList.add('hidden'); }
 
   showMenu(): void {
     document.getElementById('menuscreen')!.classList.remove('hidden');

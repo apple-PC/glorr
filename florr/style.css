@@ -499,6 +499,10 @@ html, body {
 .accserver a { color: #7dd3fc; text-decoration: none; margin-left: 8px; }
 .accserver a:hover { text-decoration: underline; }
 .accnote { font-size: 11px; color: #ffd9a0; max-width: 300px; text-align: center; line-height: 1.6; margin-top: 4px; }
+.accauto { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: rgba(255,255,255,0.82); cursor: pointer; margin-top: 2px; }
+.accauto input { width: auto !important; text-align: initial !important; padding: 0 !important; accent-color: #62c96e; cursor: pointer; }
+.accautocount { font-size: 12px; color: #a9e6b0; min-height: 16px; text-align: center; }
+#accountscreen .hidden { display: none !important; }
 
 /* ============ 设置弹窗:原版贴画布左上角,背景不变暗 ============ */
 #settingsmodal {

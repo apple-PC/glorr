@@ -132,6 +132,23 @@ input:focus { border-color: rgba(110, 222, 126, 0.6); }
 
 .row { display: flex; gap: 10px; margin-top: 10px; }
 .row .btn { flex: 1; }
+
+/* 内嵌排行榜(账号页内查看,不跳转游戏) */
+#acc-board-panel { margin-top: 10px; }
+#acc-board-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+#acc-board-tabs .btab {
+  flex: 1; border: 1px solid var(--line); border-radius: 6px; background: rgba(255,255,255,0.06);
+  color: var(--muted); font-family: inherit; font-size: 12px; font-weight: 700; padding: 6px 4px; cursor: pointer;
+}
+#acc-board-tabs .btab.active { background: rgba(110, 222, 126, 0.16); color: var(--green); border-color: rgba(110, 222, 126, 0.5); }
+#acc-board-panel .bhead, #acc-board-list .brow {
+  display: grid; grid-template-columns: 34px 1fr 52px 96px; gap: 6px; align-items: center;
+}
+#acc-board-panel .bhead { font-size: 11px; color: var(--muted); padding: 0 4px 4px; border-bottom: 1px solid var(--line); }
+#acc-board-list { max-height: 320px; overflow: auto; }
+#acc-board-list .brow { padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+#acc-board-list .brow:first-child { background: rgba(255, 219, 77, 0.14); }
+#acc-board-list .brow span:last-child { text-align: right; font-weight: 800; }
 select {
   width: 100%; margin-bottom: 10px; padding: 11px 12px; border-radius: 10px;
   border: 1px solid rgba(255,255,255,0.18); background: #17331c; color: #f3f8f3;

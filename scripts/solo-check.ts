@@ -192,6 +192,12 @@ async function main(): Promise<void> {
     allOk = check('启动进入登录页(未登录不进游戏)', loginShown === true) && allOk;
     const menuHiddenAtBoot = await cdp.eval(`document.getElementById('menuscreen').classList.contains('hidden')`);
     allOk = check('启动时主菜单隐藏', menuHiddenAtBoot === true) && allOk;
+    const hudHiddenAtBoot = await cdp.eval(`document.getElementById('hud').classList.contains('hidden')`);
+    allOk = check('登录阶段 HUD 不显示(无闪现)', hudHiddenAtBoot === true) && allOk;
+    const autoBox = await cdp.eval(`!!document.getElementById('autologin') && !!document.getElementById('accautocount')`);
+    allOk = check('登录页存在自动登录勾选与倒计时区', autoBox === true) && allOk;
+    const lastUploadRow = await cdp.eval(`!!document.getElementById('splastupload')`);
+    allOk = check('帧诊断面板含“上次上传”字段', lastUploadRow === true) && allOk;
 
     // 注册/登录按钮事件必须绑定(此前 bindAccount 从未调用导致点不动)
     const beforeTab = await cdp.eval(`document.getElementById('acc-go').textContent`);
@@ -241,6 +247,15 @@ async function main(): Promise<void> {
     const guestConfirm = await cdp.eval(`({ n: window.__confirmCalls, msg: window.__lastConfirm || '' })`) as { n: number; msg: string } | null;
     allOk = check('未登录玩家点击准备弹出风险确认', guestConfirm?.n === 1 && /未登录|云端账号/.test(guestConfirm.msg), JSON.stringify(guestConfirm)) && allOk;
     allOk = check('进入游戏(HUD 显示)', await waitFor(cdp, `!document.getElementById('hud').classList.contains('hidden')`, 12000)) && allOk;
+
+    // 退出后再次进入:HUD 必须重新显示(此前 first 回调已消耗导致 UI 消失)
+    await cdp.eval(`window.__map.quit()`);
+    const hudHiddenAfterQuit = await cdp.eval(`document.getElementById('hud').classList.contains('hidden')`);
+    const menuBack = await waitFor(cdp, `!document.getElementById('menuscreen').classList.contains('hidden')`, 5000);
+    await cdp.eval(`(() => { document.getElementById('map-garden').click(); document.getElementById('readybtn').click(); return true; })()`);
+    const hudBack = await waitFor(cdp, `!document.getElementById('hud').classList.contains('hidden')`, 6000);
+    allOk = check('退出后再进入 HUD 重新显示', hudHiddenAfterQuit === true && menuBack === true && hudBack === true,
+      `quit隐藏=${hudHiddenAfterQuit} 菜单返回=${menuBack} 再进入显示=${hudBack}`) && allOk;
 
     // 模拟在跑:有自身状态、有怪物实体
     const running = await waitFor(
@@ -768,6 +783,18 @@ async function main(): Promise<void> {
     allOk = check('账号页表单存在且不再使用 GitHub 存档', accForm === true) && allOk;
     const noBack = await cdp.eval(`!document.querySelector('a.back[href="../"]') && !document.querySelector('[data-i18n="account.back"]')`);
     allOk = check('账号页无“返回游戏”绕过登录入口', noBack === true) && allOk;
+    // 排行榜在本页展开,不跳转到主游戏界面
+    const boardInline = await cdp.eval(`(() => {
+      const panel = document.getElementById('acc-board-panel');
+      if (!panel) return { panel: false };
+      document.getElementById('acc-board').click();
+      const opened = !panel.classList.contains('hidden');
+      const stayed = location.pathname.indexOf('/account') >= 0;
+      const tabs = document.querySelectorAll('#acc-board-tabs .btab').length;
+      const list = !!document.getElementById('acc-board-list');
+      return { panel: true, opened, stayed, tabs, list };
+    })()`) as { panel: boolean; opened?: boolean; stayed?: boolean; tabs?: number; list?: boolean } | null;
+    allOk = check('账号页排行榜本页展开且不跳转游戏', boardInline?.panel === true && boardInline.opened === true && boardInline.stayed === true && boardInline.tabs === 3 && boardInline.list === true, JSON.stringify(boardInline)) && allOk;
 
     // 管理端:仅两个 Supabase 管理员账号可登录,登录后直接管理玩家
     try {

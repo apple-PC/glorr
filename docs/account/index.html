@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>glorr — 账号</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%23ffd94d'/><circle cx='16' cy='6' r='5' fill='%23ff8fb3'/><circle cx='16' cy='26' r='5' fill='%23ff8fb3'/><circle cx='6' cy='16' r='5' fill='%23ff8fb3'/><circle cx='26' cy='16' r='5' fill='%23ff8fb3'/></svg>" />
-  <script type="module" crossorigin src="../assets/account-B2ExcAZ_.js"></script>
-  <link rel="modulepreload" crossorigin href="../assets/cloud-BRVCGnut.js">
-  <link rel="stylesheet" crossorigin href="../assets/account-C8v-8QaB.css">
+  <script type="module" crossorigin src="../assets/account-Cjia6Tvv.js"></script>
+  <link rel="modulepreload" crossorigin href="../assets/cloud-DuYhvr-u.js">
+  <link rel="stylesheet" crossorigin href="../assets/account-BCJX9T0K.css">
 </head>
 <body>
   <div class="wrap">
@@ -38,6 +38,16 @@
         <div id="pinv" class="pinv"></div>
         <div class="sectitle" data-i18n="common.leaderboard">排行榜</div>
         <div class="row"><button id="acc-board" class="btn ghost" type="button" data-i18n="common.leaderboard">排行榜</button></div>
+        <div id="acc-board-panel" class="hidden">
+          <div class="btabs" id="acc-board-tabs">
+            <button class="btab active" type="button" data-sort="totalXp" data-i18n="board.tab.xp">累计经验</button>
+            <button class="btab" type="button" data-sort="playSeconds" data-i18n="board.tab.time">游玩时长</button>
+            <button class="btab" type="button" data-sort="kills" data-i18n="board.tab.kills">击杀数</button>
+          </div>
+          <div class="bhead"><span data-i18n="board.rank">#</span><span data-i18n="board.player">玩家</span><span data-i18n="board.level">等级</span><span data-i18n="board.value">数值</span></div>
+          <div id="acc-board-list" class="blist"></div>
+          <div id="acc-board-msg" class="msg"></div>
+        </div>
         <div class="row">
           <button id="logout" class="btn danger" type="button" data-i18n="account.logout">退出登录</button>
         </div>

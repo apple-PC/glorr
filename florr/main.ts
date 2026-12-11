@@ -248,6 +248,9 @@ async function uploadStats(quiet = false): Promise<void> {
     await syncStats({
       level: s.level, totalXp: s.totalXp, playSeconds: s.playSeconds, kills: s.kills,
     }, sim.exportSave());
+    lastUploadAt = Date.now();
+    try { localStorage.setItem(LAST_UPLOAD_KEY, String(lastUploadAt)); } catch { /* 隐私模式忽略 */ }
+    renderLastUpload();
     ui.refreshCloudStatus();
     if (!quiet) ui.toast(t('settings.syncOk'));
   } catch (e) {
@@ -295,6 +298,19 @@ let fpsAcc = 0;
 let cloudReady = false;
 let lastCloudInvSig = '';
 let invSyncTimer = 0;
+
+// 上次成功上传云端的时间戳(持久化,刷新后仍在),帧诊断面板显示到秒
+const LAST_UPLOAD_KEY = 'glorr.lastUploadAt';
+let lastUploadAt = 0;
+try { lastUploadAt = Number(localStorage.getItem(LAST_UPLOAD_KEY) ?? 0) || 0; } catch { /* 隐私模式忽略 */ }
+function renderLastUpload(): void {
+  const el = document.getElementById('splastupload');
+  if (!el) return;
+  if (lastUploadAt <= 0) { el.textContent = '—'; return; }
+  const d = new Date(lastUploadAt);
+  const p = (n: number) => String(n).padStart(2, '0');
+  el.textContent = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
 
 /** 背包/主副装备栏签名:变化后延迟上传到云端 */
 function cloudInvSig(s: {
@@ -389,17 +405,56 @@ const MAP_IDS = ['garden', 'desert', 'ocean', 'jungle', 'hell'] as const;
 type MapId = (typeof MAP_IDS)[number];
 let startMap: MapId | null = null;
 
+// 自动登录:登录页每次都显示;已保存会话且勾选自动登录时,倒计时后自动进入
+const AUTO_KEY = 'glorr.autologin';
+let autoTimer = 0;
+function autoEnabled(): boolean {
+  try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; }
+}
+function cancelAuto(): void {
+  if (autoTimer) { window.clearInterval(autoTimer); autoTimer = 0; }
+  const el = document.getElementById('accautocount');
+  if (el) el.classList.add('hidden');
+}
+function scheduleAutoLogin(): void {
+  if (!loadSession() || !autoEnabled()) return;
+  const el = document.getElementById('accautocount');
+  if (!el) return;
+  let left = 3;
+  const show = () => {
+    el.textContent = `${t('menu.autoCountdown', { n: left })} · ${t('menu.autoCancel')}`;
+    el.classList.remove('hidden');
+  };
+  show();
+  autoTimer = window.setInterval(() => {
+    left -= 1;
+    if (left <= 0) { cancelAuto(); void restoreCloudProfile().finally(() => enterMenu()); return; }
+    show();
+  }, 1000);
+}
+function bindAutoLogin(): void {
+  const box = document.getElementById('autologin') as HTMLInputElement | null;
+  if (box) {
+    box.checked = autoEnabled();
+    box.addEventListener('change', () => {
+      try { localStorage.setItem(AUTO_KEY, box.checked ? '1' : '0'); } catch { /* 隐私模式忽略 */ }
+    });
+  }
+  // 倒计时期间玩家点任意处/按任意键即取消自动进入,可手动换账号
+  document.getElementById('accountscreen')?.addEventListener('pointerdown', cancelAuto);
+  document.getElementById('accountscreen')?.addEventListener('keydown', cancelAuto);
+}
+
 window.setTimeout(() => {
   ui.hideLoading();
   sfx.ensure();
-  // 启动先到登录页:已有云端会话则先继承云端战绩,再进入主页
-  if (loadSession()) {
-    void restoreCloudProfile().finally(() => enterMenu());
-  } else {
-    ui.showAccount();
-    const guest = localGuestLevel();
-    if (guest > 0) ui.showGuestInherit(guest);
-  }
+  renderLastUpload();
+  // 登录页每次显示;只有已保存会话 + 勾选自动登录才倒计时后自动进入
+  ui.showAccount();
+  const guest = localGuestLevel();
+  if (guest > 0) ui.showGuestInherit(guest);
+  bindAutoLogin();
+  scheduleAutoLogin();
 }, 500);
 
 window.addEventListener('resize', () => { menuBg.resize(); accountBg.resize(); resize(); });
@@ -456,6 +511,7 @@ readyBtn.addEventListener('click', () => {
   sfx.ensure();
   running = true;
   ui.hideMenu();
+  ui.showHud(); // 进入游戏时才显示 HUD,避免登录/菜单阶段闪现
   menuBg.stop();
   ui.loadTalents();
   if (id !== sim.mapId) sim.switchMap(id);
@@ -527,7 +583,7 @@ function quitToMenu(): void {
   if (!running && document.getElementById('hud')!.classList.contains('hidden')) return;
   running = false;
   void uploadStats(); // 退出前把经验/时长写入云端排行榜
-  document.getElementById('hud')!.classList.add('hidden');
+  ui.hideHud();
   ui.hideDeath();
   ui.hideSettings();
   ui.closeAllPanels();
