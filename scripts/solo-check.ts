@@ -553,6 +553,8 @@ async function main(): Promise<void> {
     allOk = check('沙漠/丛林/冥界地图已放大', ['desert', 'jungle', 'hell'].every((id) => (bigMaps.find((m) => m.id === id)?.half ?? 0) >= 3400), JSON.stringify(bigMaps.filter((m) => ['desert', 'jungle', 'hell'].includes(m.id)))) && allOk;
     const gardenHasAntPortal = (await cdp.eval(`window.__map.maps.find((m)=>m.id==='garden').portals >= 7`)) as boolean;
     allOk = check('花园含蚂蚁地狱传送门', gardenHasAntPortal === true, String(gardenHasAntPortal)) && allOk;
+    const antMenuBtn = await cdp.eval(`!!document.getElementById('map-ant_hell')`);
+    allOk = check('蚂蚁地狱不在菜单(仅传送门进入)', antMenuBtn === false, String(antMenuBtn)) && allOk;
     await cdp.eval(`window.__map.switchMap('desert')`);
     await new Promise((r) => setTimeout(r, 700));
     const desertInfo = (await cdp.eval(`({ id: window.__map.mapId, x: Math.round(window.__glorr.x), y: Math.round(window.__glorr.y), zone: document.getElementById('zonetext').textContent })`)) as { id: string; x: number; y: number; zone: string };
@@ -593,14 +595,19 @@ async function main(): Promise<void> {
       core.applyCloudSave({ inv: window.__healPrev.inv, slotsList: window.__healPrev.slotsList, subSlotsList: sub });
       // 测试期间免疫怪物伤害,避免回血尚未体现就被打死
       window.__healInvuln = core.invulnUntil;
+      window.__healDead = core.dead;
       core.invulnUntil = core.time + 8;
+      // 死亡状态下 updatePlayer 不跑,回血不会生效;显式复活并清掉中毒,隔离前面死亡测试的影响
+      core.dead = false;
+      core.respawnAt = 0;
+      core.poisonUntil = 0;
       core.hp = 10;
       return { hp: core.hp, regen: window.__map.regenPerSec };
     })()`)) as { hp: number; regen: number };
     await new Promise((r) => setTimeout(r, 900));
     const hpAfter = await cdp.eval(`window.__glorr.hp`) as number;
     allOk = check('治疗花瓣持续回血生效', healStart.regen > 0 && hpAfter > healStart.hp + 5, `regen=${healStart.regen} hp ${healStart.hp} → ${hpAfter}`) && allOk;
-    await cdp.eval(`(() => { const c = window.__glorr; c.applyCloudSave(window.__healPrev); c.invulnUntil = window.__healInvuln; delete window.__healPrev; delete window.__healInvuln; return true; })()`);
+    await cdp.eval(`(() => { const c = window.__glorr; c.applyCloudSave(window.__healPrev); c.invulnUntil = window.__healInvuln; c.dead = window.__healDead; delete window.__healPrev; delete window.__healInvuln; delete window.__healDead; return true; })()`);
 
     // 动画钩子:击杀怪物后立刻登记 0.1s 死亡残影
     const mobFx = await cdp.eval(`(() => { const before = window.__map.fx.mobDeaths; const ok = window.__map.killFirstMob(); return { before, after: window.__map.fx.mobDeaths, ok }; })()`) as { before: number; after: number; ok: boolean } | null;
