@@ -236,6 +236,8 @@ export class Renderer {
     if (m.lake) this.drawLake(ctx, time);
     // 分层刷怪区标签
     this.drawZoneLabels(ctx);
+    // 传送门目的地标签(动态语言,不受底图缓存影响)
+    this.drawPortalLabels(ctx);
     void cam;
     void w;
     void h;
@@ -277,6 +279,25 @@ export class Renderer {
     ctx.font = '700 72px system-ui, sans-serif';
     for (const b of BIOMES) {
       ctx.fillText(localizedName(b.name, b.en), (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+    }
+    ctx.restore();
+  }
+
+  /** 传送门目的地标签:让每扇门通向哪里一目了然(含蚂蚁地狱) */
+  private drawPortalLabels(ctx: CanvasRenderingContext2D): void {
+    const portals = mapData(this.currentMap).portals;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const p of portals) {
+      if (!p.to) continue;
+      const label = t(`map.${p.to}`).replace(/^map\./, '');
+      ctx.font = '700 22px system-ui, sans-serif';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+      ctx.strokeText(label, p.x, p.y - 42);
+      ctx.fillStyle = '#c8ffcf';
+      ctx.fillText(label, p.x, p.y - 42);
     }
     ctx.restore();
   }

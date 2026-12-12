@@ -957,8 +957,8 @@ export class LocalSim implements GameConn {
       this.onEv?.('levelup', this.level);
     }
     this.kills++;
-    // 掉落数量整体上调:普通怪保底 2 片,稀有怪更多,并有较高概率额外掉落
-    const n = 2 + (m.rarity >= 2 ? 1 : 0) + (m.rarity >= 4 ? 1 : 0) + (Math.random() < 0.35 ? 1 : 0);
+    // 掉落数量维持原版手感(普通怪 1 片、稀有怪更多、15% 额外);爆率提升体现在"掉落与怪物同等级"的概率上(见 rollDrop)
+    const n = 1 + (m.rarity >= 2 ? 1 : 0) + (Math.random() < 0.15 ? 1 : 0);
     for (let i = 0; i < n; i++) this.rollDrop(m);
     // 特性④分裂:水母/泡泡死亡后分成两只更小的同类(只分裂一代)
     if (def.traits.includes('split') && m.generation < 1 && this.mobs.size < 190) {
@@ -997,8 +997,12 @@ export class LocalSim implements GameConn {
       // 该花瓣最低稀有度已高于本次掉落上限(极端保底场景)则跳过
       if (lo > cap) continue;
       const w: number[] = [];
-      // 稀有度权重更平缓:高稀有度花瓣更常见(爆率提升),仍保留逐级递减
-      for (let r = lo; r <= cap; r++) w.push(1 + (cap - r) * 0.6);
+      // 爆率=「掉落与怪物同等级(或接近)花瓣」的概率:越接近怪物稀有度 cap 权重越高。
+      // 同等级权重最高,低等级逐级递减但仍有小概率,保留随机性。
+      for (let r = lo; r <= cap; r++) {
+        const gap = cap - r;
+        w.push(gap === 0 ? 8 : Math.max(0.5, 3 - gap * 1.2));
+      }
       const rar = lo + weightedPick(w);
       this.spawnDrop(petalId, rar, m.x + rand(-24, 24), m.y + rand(-24, 24));
       return;

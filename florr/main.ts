@@ -917,6 +917,7 @@ g.__map = {
     return after === before;
   },
   maps: MAPS.map((m) => ({ id: m.id, name: m.name, half: m.half, portals: m.portals.length, zones: m.zones.length })),
+  portals: MAPS.find((m) => m.id === 'garden')?.portals ?? [],
   switchMap: (id: string) => sim.switchMap(id),
   get pointerAng() { return self.pointerAng; },
   get pointerLen() { return self.pointerLen; },

@@ -15,6 +15,10 @@ export interface CloudConfig {
 export interface CloudSession {
   provider: Exclude<CloudProvider, 'none'>;
   accessToken: string;
+  /** Supabase 刷新令牌:access_token 过期后用它换取新会话,避免隔天回来 JWT expired */
+  refreshToken?: string;
+  /** access_token 到期时间(毫秒时间戳);接近到期时主动刷新 */
+  expiresAt?: number;
   userId: string;
   name: string;
   email: string;
@@ -96,6 +100,47 @@ export function clearSession(): void {
   localStorage.removeItem(SESSION_KEY);
 }
 
+/** 解析 Supabase token 响应,提取 access/refresh token 与到期时间 */
+function tokenInfo(j: Record<string, unknown>): { token: string; refresh: string; expiresAt: number } {
+  const token = typeof j.access_token === 'string' ? j.access_token : '';
+  const refresh = typeof j.refresh_token === 'string' ? j.refresh_token : '';
+  const secs = Number(j.expires_in ?? 3600) || 3600;
+  return { token, refresh, expiresAt: Date.now() + secs * 1000 };
+}
+
+/**
+ * 确保会话 token 有效:剩余不足 60 秒或已过期时用 refresh_token 换新。
+ * 返回是否仍持有可用会话(刷新失败且无法续期时返回 false,调用方应提示重新登录)。
+ */
+export async function ensureFreshSession(): Promise<boolean> {
+  const s = loadSession();
+  if (!s || s.provider !== 'supabase') return !!s; // firebase 用长期 idToken,跳过
+  const nearExpiry = s.expiresAt ? Date.now() >= s.expiresAt - 60_000 : false;
+  if (!nearExpiry) return true;
+  if (!s.refreshToken) return false; // 旧会话无刷新令牌,只能重新登录
+  const c = loadConfig();
+  try {
+    const r = await fetch(sbUrl(c, '/auth/v1/token?grant_type=refresh_token'), {
+      method: 'POST',
+      headers: sbHeaders(c),
+      body: JSON.stringify({ refresh_token: s.refreshToken }),
+    });
+    if (!r.ok) return false;
+    const j = await jsonOrThrow(r, '刷新会话失败');
+    const info = tokenInfo(j);
+    if (!info.token) return false;
+    saveSession({
+      ...s,
+      accessToken: info.token,
+      refreshToken: info.refresh || s.refreshToken,
+      expiresAt: info.expiresAt,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 名称 → 稳定邮箱:Supabase/Firebase Auth 都需要真实域名邮箱,名字仍作为显示名保存。
  *  用哈希前缀避免与真人 Gmail 账号冲突,邮箱本身不发送邮件。 */
 function authEmail(name: string): string {
@@ -175,10 +220,13 @@ async function supabaseAuth(c: CloudConfig, name: string, password: string, regi
       body: JSON.stringify({ email, password, data: { display_name: name } }),
     });
     const j = await jsonOrThrow(r, '注册失败');
-    const token = typeof j.access_token === 'string' ? j.access_token : '';
+    const info = tokenInfo(j);
     const u = (j.user ?? {}) as Record<string, unknown>;
-    if (!token) throw new Error('注册成功但未获得会话,请关闭 Supabase 邮箱确认后再试');
-    return { provider: 'supabase', accessToken: token, userId: String(u.id ?? ''), name, email };
+    if (!info.token) throw new Error('注册成功但未获得会话,请关闭 Supabase 邮箱确认后再试');
+    return {
+      provider: 'supabase', accessToken: info.token, refreshToken: info.refresh,
+      expiresAt: info.expiresAt, userId: String(u.id ?? ''), name, email,
+    };
   }
   const r = await fetch(sbUrl(c, '/auth/v1/token?grant_type=password'), {
     method: 'POST',
@@ -186,12 +234,13 @@ async function supabaseAuth(c: CloudConfig, name: string, password: string, regi
     body: JSON.stringify({ email, password }),
   });
   const j = await jsonOrThrow(r, '登录失败');
-  const token = typeof j.access_token === 'string' ? j.access_token : '';
+  const info = tokenInfo(j);
   const u = (j.user ?? {}) as Record<string, unknown>;
-  if (!token) throw new Error('未获得登录会话');
+  if (!info.token) throw new Error('未获得登录会话');
   const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
   return {
-    provider: 'supabase', accessToken: token, userId: String(u.id ?? ''),
+    provider: 'supabase', accessToken: info.token, refreshToken: info.refresh,
+    expiresAt: info.expiresAt, userId: String(u.id ?? ''),
     name: typeof meta.display_name === 'string' ? meta.display_name : name, email,
   };
 }
@@ -226,8 +275,10 @@ export async function cloudAuth(
 /** 上传当前战绩;静默失败交由调用方提示,不覆盖本地存档 */
 export async function syncStats(profile: ProfileStats, save?: CloudSave): Promise<void> {
   const c = loadConfig();
+  if (!isConfigured(c)) throw new Error('尚未配置云端');
+  if (!(await ensureFreshSession())) throw new Error('登录已过期,请重新登录账号');
   const s = loadSession();
-  if (!isConfigured(c) || !s || s.provider !== c.provider) throw new Error('未登录云端账号');
+  if (!s || s.provider !== c.provider) throw new Error('未登录云端账号');
   if (c.provider === 'supabase') {
     const r = await fetch(sbUrl(c, '/rest/v1/profiles'), {
       method: 'POST',
@@ -298,8 +349,10 @@ function readCloudSave(meta: Record<string, unknown>): CloudSave | null {
 /** 读取当前账号的云端档案;没有记录时返回 null(新账号) */
 export async function fetchProfile(): Promise<CloudProfile | null> {
   const c = loadConfig();
+  if (!isConfigured(c)) throw new Error('尚未配置云端');
+  if (!(await ensureFreshSession())) throw new Error('登录已过期,请重新登录账号');
   const s = loadSession();
-  if (!isConfigured(c) || !s || s.provider !== c.provider) throw new Error('未登录云端账号');
+  if (!s || s.provider !== c.provider) throw new Error('未登录云端账号');
   if (c.provider === 'supabase') {
     const q = `/rest/v1/profiles?id=eq.${encodeURIComponent(s.userId)}&select=display_name,level,total_xp,play_seconds,kills,save`;
     const r = await fetch(sbUrl(c, q), { headers: sbHeaders(c, s.accessToken) });
@@ -434,6 +487,7 @@ function mailFromDb(r: MailDbRow): MailRow {
 async function sbUser(method: string, path: string, body?: unknown): Promise<unknown> {
   const c = loadConfig();
   if (c.provider !== 'supabase') throw new Error('邮箱功能目前仅支持 Supabase 云端');
+  if (!(await ensureFreshSession())) throw new Error('登录已过期,请重新登录账号');
   const s = loadSession();
   if (!s || s.provider !== 'supabase') throw new Error('请先登录云端账号');
   const res = await fetch(sbUrl(c, path), {

@@ -198,6 +198,15 @@ async function main(): Promise<void> {
     allOk = check('登录页存在自动登录勾选与倒计时区', autoBox === true) && allOk;
     const lastUploadRow = await cdp.eval(`!!document.getElementById('splastupload')`);
     allOk = check('帧诊断面板含“上次上传”字段', lastUploadRow === true) && allOk;
+    // 会话 token 过期会自动用 refresh_token 续期(否则跨设备回来 JWT expired→等级不同步)
+    const cloudSrc = fs.readFileSync(path.resolve('florr/cloud/cloud.ts'), 'utf8');
+    const hasRefresh = cloudSrc.includes('grant_type=refresh_token')
+      && cloudSrc.includes('refreshToken') && cloudSrc.includes('ensureFreshSession')
+      && cloudSrc.includes('expiresAt') && cloudSrc.includes('expires_in');
+    allOk = check('云端会话支持 token 自动续期(防 JWT expired)', hasRefresh === true) && allOk;
+    // 所有需要 token 的请求前都先续期
+    const guardCount = (cloudSrc.match(/await ensureFreshSession\(\)/g) || []).length;
+    allOk = check('读档/上传/邮箱请求前均校验 token', guardCount >= 3, `${guardCount} 处`) && allOk;
 
     // 注册/登录按钮事件必须绑定(此前 bindAccount 从未调用导致点不动)
     const beforeTab = await cdp.eval(`document.getElementById('acc-go').textContent`);
@@ -305,6 +314,16 @@ async function main(): Promise<void> {
     allOk = check('掉落稀有度下限=怪物稀有度-3',
       dropFloor === 2 && floorViolations.length === 0 && samples.every((s) => s.rar.length > 0),
       `floor(5)=${dropFloor}, 违规=${floorViolations.slice(0, 5).join(',') || '无'}`) && allOk;
+    // 爆率方向:掉落与怪物同等级(或接近)的概率应高于掉落最低级,而非靠增加掉落数量
+    const sameLevel = (await cdp.eval(`(() => {
+      const arr = window.__map.sampleDropRarities(4, 200);
+      const same = arr.filter((x) => x === 4).length;
+      const low = arr.filter((x) => x <= 2).length;
+      return { total: arr.length, same, low };
+    })()`)) as { total: number; same: number; low: number };
+    allOk = check('爆率=掉落同等级花瓣概率高(非增加数量)',
+      sameLevel.total > 0 && sameLevel.same > sameLevel.low,
+      `同级=${sameLevel.same} 低级=${sameLevel.low} / ${sameLevel.total}`) && allOk;
     const webSafe = await cdp.eval(`window.__map.ownWebDoesNotSlow()`);
     allOk = check('自己的蛛网不黏自己', webSafe === true) && allOk;
 
@@ -555,6 +574,12 @@ async function main(): Promise<void> {
     allOk = check('花园含蚂蚁地狱传送门', gardenHasAntPortal === true, String(gardenHasAntPortal)) && allOk;
     const antMenuBtn = await cdp.eval(`!!document.getElementById('map-ant_hell')`);
     allOk = check('蚂蚁地狱不在菜单(仅传送门进入)', antMenuBtn === false, String(antMenuBtn)) && allOk;
+    const antPortalNear = await cdp.eval(`(() => {
+      const ps = window.__map.portals || [];
+      const ant = ps.find((p) => p.to === 'ant_hell');
+      return ant ? Math.hypot(ant.x - 0, ant.y - 1500) < 600 : false;
+    })()`) as boolean;
+    allOk = check('蚂蚁地狱传送门紧邻出生点(易找到)', antPortalNear === true, String(antPortalNear)) && allOk;
     await cdp.eval(`window.__map.switchMap('desert')`);
     await new Promise((r) => setTimeout(r, 700));
     const desertInfo = (await cdp.eval(`({ id: window.__map.mapId, x: Math.round(window.__glorr.x), y: Math.round(window.__glorr.y), zone: document.getElementById('zonetext').textContent })`)) as { id: string; x: number; y: number; zone: string };
@@ -737,16 +762,17 @@ async function main(): Promise<void> {
     await new Promise((r) => setTimeout(r, 80));
     const scaleImmediate = await cdp.eval(`window.__glorr.stanceScale()`);
     allOk = check('输入延迟:按下 80ms 内姿态未变', typeof scaleImmediate === 'number' && Math.abs((scaleImmediate as number) - 1) < 0.08, String(scaleImmediate)) && allOk;
-    await new Promise((r) => setTimeout(r, 950));
+    // 轮询等待输入队列生效(固定延时偶发采样到未推进的帧导致假失败)
+    await waitFor(cdp, `window.__glorr.stanceScale() > 1.2`, 3000);
     const scaleOpen = await cdp.eval(`window.__glorr.stanceScale()`);
     allOk = check('左键张开姿态轨道放大(>1.2)', typeof scaleOpen === 'number' && (scaleOpen as number) > 1.2, String(scaleOpen)) && allOk;
     await cdp.eval(mu(0));
     await cdp.eval(md(2));
-    await new Promise((r) => setTimeout(r, 950));
+    await waitFor(cdp, `window.__glorr.stanceScale() < 0.9`, 3000);
     const scaleClose = await cdp.eval(`window.__glorr.stanceScale()`);
     allOk = check('右键收拢姿态轨道缩小(<0.9)', typeof scaleClose === 'number' && (scaleClose as number) < 0.9, String(scaleClose)) && allOk;
     await cdp.eval(mu(2));
-    await new Promise((r) => setTimeout(r, 950));
+    await waitFor(cdp, `Math.abs(window.__glorr.stanceScale() - 1) < 0.1`, 3000);
     const scaleReset = await cdp.eval(`window.__glorr.stanceScale()`);
     allOk = check('松手回到常态', typeof scaleReset === 'number' && Math.abs((scaleReset as number) - 1) < 0.1, String(scaleReset)) && allOk;
 
