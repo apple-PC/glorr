@@ -10,6 +10,7 @@ import { rotationSpeed } from '@/data/petals';
 import { TAU } from '@/sim/math';
 import { applyI18n, lang, localizedName, onLangChange, t } from '@/i18n';
 import { fetchLeaderboard, isConfigured, type BoardSort } from '@/cloud/cloud';
+import { TALENTS } from '@/data/talents';
 
 export interface UiCallbacks {
   onEquip(uid: number, slot: number, row?: 'main' | 'sub'): void;
@@ -28,23 +29,6 @@ export interface UiCallbacks {
   onSyncStats(): void;
   onOpenLeaderboard(): void;
 }
-
-/** 天赋定义(消耗 TP 永久强化) */
-export interface TalentDef {
-  id: 'speed' | 'magnet' | 'heal' | 'hp' | 'dmg';
-  name: string;
-  max: number;
-  baseCost: number;
-  desc: string;
-}
-
-export const TALENTS: TalentDef[] = [
-  { id: 'speed', name: '疾跑', max: 5, baseCost: 1, desc: '技能「疾跑」持续更久、冷却更短' },
-  { id: 'magnet', name: '磁力', max: 5, baseCost: 1, desc: '技能「磁铁」持续更久、冷却更短' },
-  { id: 'heal', name: '愈合', max: 5, baseCost: 1, desc: '技能「治疗」持续更久、冷却更短' },
-  { id: 'hp', name: '生命', max: 8, baseCost: 1, desc: '每级 +8% 最大生命' },
-  { id: 'dmg', name: '锋利', max: 8, baseCost: 1, desc: '每级 +6% 花瓣伤害' },
-];
 
 interface InvEntry {
   id: string;
@@ -1261,12 +1245,18 @@ export class Ui {
     const nodesEl = document.getElementById('talentnodes');
     if (!nodesEl) return;
     nodesEl.innerHTML = '';
+    // 8 个天赋节点全部布局(树状四层);坐标与 #talentlinks 的 viewBox 420x400 对应
     const pos: Record<string, [number, number]> = {
-      speed: [210, 46], magnet: [105, 128], heal: [315, 128], hp: [88, 250], dmg: [332, 250],
+      speed: [210, 40],
+      magnet: [92, 132], heal: [328, 132],
+      hp: [62, 244], dmg: [210, 244], slots: [358, 244],
+      rotation: [136, 356], luck: [284, 356],
     };
     const links: [string, string][] = [
       ['speed', 'magnet'], ['speed', 'heal'], ['magnet', 'heal'],
-      ['magnet', 'hp'], ['heal', 'dmg'], ['hp', 'dmg'],
+      ['magnet', 'hp'], ['heal', 'slots'], ['heal', 'dmg'],
+      ['hp', 'dmg'], ['dmg', 'slots'], ['hp', 'rotation'],
+      ['dmg', 'luck'], ['slots', 'luck'],
     ];
     const svg = document.getElementById('talentlinks');
     if (svg) {

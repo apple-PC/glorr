@@ -876,8 +876,8 @@ export class LocalSim implements GameConn {
       if (!spot) continue;
       // 不在玩家眼前凭空冒怪(原版刷怪发生在镜头外)
       if (dist(spot.x, spot.y, this.x, this.y) < 720) continue;
-      // 落在四角生态区时用该区自己的生物池与稀有度带(世界地图分区生态)
-      const biome = biomeAt(spot.x, spot.y);
+      // 四角生态区只在花园地图生效;其它地图坐标与花园矩形重叠,不可套用其生物池
+      const biome = this.mapId === 'garden' ? biomeAt(spot.x, spot.y) : null;
       const pool = biome ? biome.species : spot.zone.species;
       const speciesId = pool[Math.floor(Math.random() * pool.length)];
       if (!speciesId) continue;
@@ -957,7 +957,8 @@ export class LocalSim implements GameConn {
       this.onEv?.('levelup', this.level);
     }
     this.kills++;
-    const n = 1 + (m.rarity >= 2 ? 1 : 0) + (Math.random() < 0.15 ? 1 : 0);
+    // 掉落数量整体上调:普通怪保底 2 片,稀有怪更多,并有较高概率额外掉落
+    const n = 2 + (m.rarity >= 2 ? 1 : 0) + (m.rarity >= 4 ? 1 : 0) + (Math.random() < 0.35 ? 1 : 0);
     for (let i = 0; i < n; i++) this.rollDrop(m);
     // 特性④分裂:水母/泡泡死亡后分成两只更小的同类(只分裂一代)
     if (def.traits.includes('split') && m.generation < 1 && this.mobs.size < 190) {
@@ -996,7 +997,8 @@ export class LocalSim implements GameConn {
       // 该花瓣最低稀有度已高于本次掉落上限(极端保底场景)则跳过
       if (lo > cap) continue;
       const w: number[] = [];
-      for (let r = lo; r <= cap; r++) w.push(cap - r + 1);
+      // 稀有度权重更平缓:高稀有度花瓣更常见(爆率提升),仍保留逐级递减
+      for (let r = lo; r <= cap; r++) w.push(1 + (cap - r) * 0.6);
       const rar = lo + weightedPick(w);
       this.spawnDrop(petalId, rar, m.x + rand(-24, 24), m.y + rand(-24, 24));
       return;

@@ -30,6 +30,7 @@ export interface ProfileStats {
 export type BoardSort = 'totalXp' | 'playSeconds' | 'kills';
 
 export interface LeaderRow extends ProfileStats {
+  uid: string;
   name: string;
 }
 
@@ -345,16 +346,17 @@ export async function fetchProfile(): Promise<CloudProfile | null> {
 export async function fetchLeaderboard(sort: BoardSort): Promise<LeaderRow[]> {
   const c = loadConfig();
   if (!isConfigured(c)) throw new Error('尚未配置云端');
-  const s = loadSession();
-  const auth = s && s.provider === c.provider ? s.accessToken : '';
   if (c.provider === 'supabase') {
-    const q = `/rest/v1/profiles?select=display_name,level,total_xp,play_seconds,kills&order=${sort === 'totalXp' ? 'total_xp' : sort === 'playSeconds' ? 'play_seconds' : 'kills'}.desc&limit=20`;
-    const r = await fetch(sbUrl(c, q), { headers: sbHeaders(c, auth || undefined) });
+    // 排行榜是公开数据(RLS 允许 anon 读):只用 publishable key,绝不携带会话 token。
+    // 会话 token 过期会返回 "JWT expired" 导致排行榜读取失败,这里从根上避免。
+    const q = `/rest/v1/profiles?select=id,display_name,level,total_xp,play_seconds,kills&order=${sort === 'totalXp' ? 'total_xp' : sort === 'playSeconds' ? 'play_seconds' : 'kills'}.desc&limit=20`;
+    const r = await fetch(sbUrl(c, q), { headers: sbHeaders(c) });
     const rows = await jsonOrThrow(r, '读取排行榜失败');
     if (!Array.isArray(rows)) return [];
     return rows.map((x) => {
       const o = x as Record<string, unknown>;
       return {
+        uid: String(o.id ?? ''),
         name: String(o.display_name ?? '—'),
         level: Number(o.level ?? 1),
         totalXp: Number(o.total_xp ?? 0),
@@ -364,14 +366,14 @@ export async function fetchLeaderboard(sort: BoardSort): Promise<LeaderRow[]> {
     });
   }
   const order = sort === 'totalXp' ? 'totalXp' : sort === 'playSeconds' ? 'playSeconds' : 'kills';
-  const h: Record<string, string> = {};
-  if (auth) h.Authorization = `Bearer ${auth}`;
-  const r = await fetch(fbFirestoreUrl(c, `profiles?orderBy=${order}%20desc&limit=20`), { headers: h });
+  // 同为公开数据,不携带可能过期的 token
+  const r = await fetch(fbFirestoreUrl(c, `profiles?orderBy=${order}%20desc&limit=20`));
   const j = await jsonOrThrow(r, '读取排行榜失败');
   const docs = Array.isArray(j.documents) ? j.documents as Record<string, unknown>[] : [];
   return docs.map((doc) => {
     const f = (doc.fields ?? {}) as Record<string, Record<string, string>>;
     return {
+      uid: String(doc.name ?? '').split('/').pop() ?? '',
       name: f.displayName?.stringValue ?? '—',
       level: Number(f.level?.integerValue ?? 1),
       totalXp: Number(f.totalXp?.integerValue ?? 0),
@@ -379,6 +381,169 @@ export async function fetchLeaderboard(sort: BoardSort): Promise<LeaderRow[]> {
       kills: Number(f.kills?.integerValue ?? 0),
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// 邮箱 / 好友 / 私聊(仅 Supabase;表结构见 cloud/social.sql)
+// ---------------------------------------------------------------------------
+
+export type MailKind = 'friend_req' | 'chat';
+
+export interface MailRow {
+  id: number;
+  fromUid: string;
+  fromName: string;
+  toUid: string;
+  toName: string;
+  kind: MailKind;
+  body: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface FriendRow {
+  uid: string;
+  name: string;
+  createdAt: string;
+}
+
+interface MailDbRow {
+  id: number;
+  from_uid: string;
+  from_name: string;
+  to_uid: string;
+  to_name: string;
+  kind: string;
+  body: string;
+  read: boolean;
+  created_at: string;
+}
+
+function mailFromDb(r: MailDbRow): MailRow {
+  return {
+    id: Number(r.id),
+    fromUid: String(r.from_uid ?? ''), fromName: String(r.from_name ?? ''),
+    toUid: String(r.to_uid ?? ''), toName: String(r.to_name ?? ''),
+    kind: r.kind === 'chat' ? 'chat' : 'friend_req',
+    body: String(r.body ?? ''), read: !!r.read,
+    createdAt: String(r.created_at ?? ''),
+  };
+}
+
+/** 带会话 token 的请求;token 过期时给出可识别的错误,便于 UI 提示重新登录 */
+async function sbUser(method: string, path: string, body?: unknown): Promise<unknown> {
+  const c = loadConfig();
+  if (c.provider !== 'supabase') throw new Error('邮箱功能目前仅支持 Supabase 云端');
+  const s = loadSession();
+  if (!s || s.provider !== 'supabase') throw new Error('请先登录云端账号');
+  const res = await fetch(sbUrl(c, path), {
+    method,
+    headers: {
+      ...sbHeaders(c, s.accessToken),
+      ...(body !== undefined ? { Prefer: 'return=representation' } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    if (/JWT expired|token is expired/i.test(text)) throw new Error('登录已过期,请重新登录账号');
+    if (res.status === 404 || /relation .* does not exist|could not find the table/i.test(text)) {
+      throw new Error('邮箱数据表尚未创建,请联系管理员在 Supabase 执行 social.sql');
+    }
+    throw new Error(errText(res, text, '邮箱操作失败'));
+  }
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+
+/** 读取我的收件箱(收到 + 我发出的),按时间倒序 */
+export async function listInbox(): Promise<MailRow[]> {
+  const s = loadSession();
+  if (!s) return [];
+  const uid = s.userId;
+  const q = `/rest/v1/glorr_mail?or=(to_uid.eq.${encodeURIComponent(uid)},from_uid.eq.${encodeURIComponent(uid)})&order=created_at.desc&limit=100`;
+  const data = await sbUser('GET', q) as MailDbRow[];
+  return Array.isArray(data) ? data.map(mailFromDb) : [];
+}
+
+/** 未读邮件数(仅收到的、未读) */
+export async function unreadCount(): Promise<number> {
+  const s = loadSession();
+  if (!s) return 0;
+  const q = `/rest/v1/glorr_mail?to_uid=eq.${encodeURIComponent(s.userId)}&read=eq.false&select=id`;
+  const data = await sbUser('GET', q) as { id: number }[];
+  return Array.isArray(data) ? data.length : 0;
+}
+
+/** 发好友申请或私聊 */
+export async function sendMail(kind: MailKind, toUid: string, toName: string, body = ''): Promise<void> {
+  const s = loadSession();
+  if (!s) throw new Error('请先登录云端账号');
+  if (!toUid) throw new Error('对方没有云端账号,无法发送');
+  if (toUid === s.userId) throw new Error('不能给自己发送');
+  await sbUser('POST', '/rest/v1/glorr_mail', {
+    from_uid: s.userId, from_name: s.name || s.email,
+    to_uid: toUid, to_name: toName,
+    kind, body: String(body).slice(0, 300),
+    read: false,
+  });
+}
+
+/** 标记邮件已读 */
+export async function markMailRead(id: number): Promise<void> {
+  await sbUser('PATCH', `/rest/v1/glorr_mail?id=eq.${encodeURIComponent(String(id))}`, { read: true });
+}
+
+/** 删除一封邮件 */
+export async function deleteMail(id: number): Promise<void> {
+  await sbUser('DELETE', `/rest/v1/glorr_mail?id=eq.${encodeURIComponent(String(id))}`);
+}
+
+/** 好友列表(关系为单向存储、双向查询:任一方发起即互为好友) */
+export async function listFriends(): Promise<FriendRow[]> {
+  const s = loadSession();
+  if (!s) return [];
+  const uid = encodeURIComponent(s.userId);
+  const q = `/rest/v1/glorr_friends?or=(user_uid.eq.${uid},friend_uid.eq.${uid})&order=created_at.desc&limit=200`;
+  const data = await sbUser('GET', q) as { user_uid: string; user_name: string; friend_uid: string; friend_name: string; created_at: string }[];
+  if (!Array.isArray(data)) return [];
+  const out: FriendRow[] = [];
+  const seen = new Set<string>();
+  for (const r of data) {
+    const isMe = String(r.user_uid) === s.userId;
+    const uid2 = isMe ? String(r.friend_uid) : String(r.user_uid);
+    const name = isMe ? String(r.friend_name) : String(r.user_name);
+    if (!uid2 || seen.has(uid2)) continue;
+    seen.add(uid2);
+    out.push({ uid: uid2, name: name || '—', createdAt: String(r.created_at ?? '') });
+  }
+  return out;
+}
+
+/** 接受好友申请:写入一条好友关系(查询时双向生效),并删除该申请邮件 */
+export async function acceptFriendRequest(mail: MailRow): Promise<void> {
+  const s = loadSession();
+  if (!s) throw new Error('请先登录云端账号');
+  await sbUser('POST', '/rest/v1/glorr_friends', {
+    user_uid: s.userId, user_name: s.name || s.email,
+    friend_uid: mail.fromUid, friend_name: mail.fromName,
+    created_at: new Date().toISOString(),
+  });
+  await deleteMail(mail.id);
+}
+
+/** 删除好友(删除任一方发起的关系记录) */
+export async function removeFriend(friendUid: string): Promise<void> {
+  const s = loadSession();
+  if (!s) return;
+  const uid = encodeURIComponent(s.userId);
+  const fuid = encodeURIComponent(friendUid);
+  await sbUser('DELETE', `/rest/v1/glorr_friends?or=(and(user_uid.eq.${uid},friend_uid.eq.${fuid}),and(user_uid.eq.${fuid},friend_uid.eq.${uid}))`);
+}
+
+/** 当前登录用户 uid */
+export function myUid(): string {
+  return loadSession()?.userId ?? '';
 }
 
 export function providerLabel(p: CloudProvider): string {

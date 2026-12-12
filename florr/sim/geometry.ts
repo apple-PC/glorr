@@ -88,12 +88,9 @@ export function blocked(x: number, y: number, r: number, mapId?: string): boolea
     const ny = (y - lake.y) / (lake.ry + r);
     if (nx * nx + ny * ny < 1) return true;
   }
-  // 圆石
+  // 障碍方块:碰撞与绘制共用同一正方形几何(半边长 b.r),消除"看得见却能走/看不见却被挡"的空气墙
   for (const b of rocks) {
-    const dx = x - b.x;
-    const dy = y - b.y;
-    const rr = b.r + r;
-    if (dx * dx + dy * dy < rr * rr) return true;
+    if (Math.abs(x - b.x) < b.r + r && Math.abs(y - b.y) < b.r + r) return true;
   }
   return false;
 }
@@ -137,6 +134,7 @@ export const PORTALS: Portal[] = (() => {
     [-1900, 1900, 'jungle'],
     [1900, 1900, 'hell'],
     [0, -2200],
+    [-2500, 0, 'ant_hell'],
   ];
   return cand
     .map(([x, y, to]) => {
@@ -276,8 +274,8 @@ export function randomSpawnPoint(zoneId?: string, mapId?: string): { x: number; 
       x = zoneSel.cx + Math.cos(ang) * rad;
       y = zoneSel.cy + Math.sin(ang) * rad;
     }
-    if (!walkable(x, y)) continue;
-    if (blocked(x, y, 26)) continue;
+    if (!walkable(x, y, mapId)) continue;
+    if (blocked(x, y, 26, mapId)) continue;
     if (Math.hypot(x - map.spawn[0], y - map.spawn[1]) < 500) continue;
     return { x, y, zone: zoneSel };
   }
@@ -323,49 +321,61 @@ export const MAPS: MapDef[] = [
     lake: LAKE, boulders: BOULDERS, spawn: PLAYER_SPAWN, portals: PORTALS, zones: ZONES,
   },
   {
-    id: 'desert', name: '沙漠', half: 2600, ground: '#d9b87a', line: 'rgba(120,82,36,0.45)',
-    lake: null, boulders: makeRocks(0x51de5e, 2600, null, 34, [0, 900]),
+    id: 'desert', name: '沙漠', half: 3600, ground: '#d9b87a', line: 'rgba(120,82,36,0.45)',
+    lake: null, boulders: makeRocks(0x51de5e, 3600, null, 34, [0, 900]),
     spawn: [0, 900],
     portals: [{ x: 0, y: 900, to: 'garden' }],
     zones: [
-      zone('d_inner', '绿洲', 520, 1250, ['fire_ant', 'beetle', 'ladybug_desert'], [60, 32, 7, 1], 48),
-      zone('d_dune', '沙丘', 1250, 2000, ['beetle', 'scorpion', 'centipede_desert', 'fire_ant'], [36, 40, 18, 5, 1], 36),
-      zone('d_deep', '荒漠深处', 2000, 2580, ['scorpion', 'cactus_mob', 'centipede_desert'], [20, 38, 28, 11, 2.5, 0.5], 16),
+      zone('d_inner', '绿洲', 520, 1500, ['fire_ant', 'beetle', 'ladybug_desert'], [60, 32, 7, 1], 44),
+      zone('d_dune', '沙丘', 1500, 2600, ['beetle', 'scorpion', 'centipede_desert', 'fire_ant'], [36, 40, 18, 5, 1], 36),
+      zone('d_deep', '荒漠深处', 2600, 3560, ['scorpion', 'cactus_mob', 'centipede_desert', 'queen_fire_ant'], [18, 34, 28, 13, 4, 1], 20),
     ],
   },
   {
-    id: 'ocean', name: '海洋', half: 2600, ground: '#3e9fc0', line: 'rgba(18,72,96,0.45)',
+    id: 'ocean', name: '海洋', half: 3600, ground: '#3e9fc0', line: 'rgba(18,72,96,0.45)',
     lake: { x: 0, y: 0, rx: 1160, ry: 900 },
-    boulders: makeRocks(0x0cea11, 2600, { x: 0, y: 0, rx: 1160, ry: 900 }, 30, [900, 1100]),
+    boulders: makeRocks(0x0cea11, 3600, { x: 0, y: 0, rx: 1160, ry: 900 }, 30, [900, 1100]),
     spawn: [900, 1100],
     portals: [{ x: 900, y: 1100, to: 'garden' }],
     zones: [
-      zone('o_shallow', '浅滩', 1250, 1750, ['crab', 'shell_mob', 'bubble_mob'], [62, 30, 7, 1], 46),
-      zone('o_coral', '珊瑚礁', 1750, 2250, ['crab', 'jellyfish', 'sponge_mob', 'square_mob'], [36, 40, 18, 5, 1], 36),
-      zone('o_deep', '深海', 2250, 2580, ['jellyfish', 'square_mob', 'sponge_mob'], [20, 38, 27, 12, 2.5, 0.5], 18),
+      zone('o_shallow', '浅滩', 1300, 1900, ['crab', 'shell_mob', 'bubble_mob'], [62, 30, 7, 1], 44),
+      zone('o_coral', '珊瑚礁', 1900, 2700, ['crab', 'jellyfish', 'sponge_mob', 'square_mob'], [36, 40, 18, 5, 1], 36),
+      zone('o_deep', '深海', 2700, 3560, ['jellyfish', 'square_mob', 'sponge_mob', 'crab_mecha'], [18, 36, 27, 13, 4, 1], 20),
     ],
   },
   {
-    id: 'jungle', name: '丛林', half: 2600, ground: '#3f9d54', line: 'rgba(16,60,26,0.45)',
-    lake: null, boulders: makeRocks(0x1dea11, 2600, null, 30, [0, 900]),
+    id: 'jungle', name: '丛林', half: 3600, ground: '#3f9d54', line: 'rgba(16,60,26,0.45)',
+    lake: null, boulders: makeRocks(0x1dea11, 3600, null, 30, [0, 900]),
     spawn: [0, 900],
     portals: [{ x: 0, y: 900, to: 'garden' }],
     zones: [
-      zone('j_edge', '丛林边缘', 520, 1250, ['ladybug_jungle', 'moth', 'firefly'], [62, 30, 7, 1], 48),
-      zone('j_deep', '丛林深处', 1250, 2000, ['mantis', 'leafbug', 'centipede_jungle', 'wasp'], [34, 34, 20, 10, 2], 36),
-      zone('j_heart', '丛林心脏', 2000, 2580, ['mantis', 'centipede_jungle', 'wasp', 'leafbug'], [18, 34, 28, 15, 4, 1], 16),
+      zone('j_edge', '丛林边缘', 520, 1500, ['ladybug_jungle', 'moth', 'firefly'], [62, 30, 7, 1], 44),
+      zone('j_deep', '丛林深处', 1500, 2600, ['mantis', 'leafbug', 'centipede_jungle', 'wasp'], [34, 34, 20, 10, 2], 36),
+      zone('j_heart', '丛林心脏', 2600, 3560, ['mantis', 'centipede_jungle', 'wasp', 'golden_leafbug'], [16, 32, 28, 16, 6, 2], 20),
     ],
   },
   {
-    id: 'hell', name: '冥界', half: 2400, ground: '#8a4436', line: 'rgba(60,18,14,0.5)',
+    id: 'hell', name: '冥界', half: 3400, ground: '#8a4436', line: 'rgba(60,18,14,0.5)',
     lake: null,
-    boulders: makeRocks(0xfa2100, 2400, null, 34, [800, 800]),
+    boulders: makeRocks(0xfa2100, 3400, null, 34, [800, 800]),
     spawn: [800, 800],
     portals: [{ x: 800, y: 800, to: 'garden' }],
     zones: [
-      zone('h_gate', '冥界之门', 520, 1250, ['ghost', 'tomb'], [64, 28, 7, 1], 52),
-      zone('h_deep', '冥界深处', 1250, 1900, ['spider_hel', 'wasp_hel', 'centipede_hel', 'ghost'], [36, 36, 20, 7, 1], 30),
-      zone('h_core', '冥界核心', 1900, 2380, ['beetle_hel', 'centipede_hel', 'wasp_hel', 'ghost'], [16, 32, 30, 17, 4, 1], 18),
+      zone('h_gate', '冥界之门', 620, 1400, ['ghost', 'tomb'], [64, 28, 7, 1], 48),
+      zone('h_deep', '冥界深处', 1400, 2400, ['spider_hel', 'wasp_hel', 'centipede_hel', 'ghost'], [36, 36, 20, 7, 1], 32),
+      zone('h_core', '冥界核心', 2400, 3360, ['beetle_hel', 'centipede_hel', 'wasp_hel', 'ghost'], [14, 30, 30, 18, 6, 2], 20),
+    ],
+  },
+  {
+    id: 'ant_hell', name: '蚂蚁地狱', half: 2200, ground: '#8a6b3a', line: 'rgba(70,44,18,0.5)',
+    lake: null,
+    boulders: makeRocks(0x2a1d0e, 2200, null, 26, [0, 800]),
+    spawn: [0, 800],
+    portals: [{ x: 0, y: 800, to: 'garden' }],
+    zones: [
+      zone('a_entrance', '蚁穴入口', 500, 1150, ['baby_ant', 'worker_ant', 'ant_egg_mob'], [62, 30, 7, 1], 46),
+      zone('a_tunnel', '蚁道', 1150, 1800, ['worker_ant', 'soldier_ant', 'ant_hole', 'queen_ant'], [34, 36, 20, 8, 2], 36),
+      zone('a_core', '蚁后巢穴', 1800, 2180, ['soldier_ant', 'queen_ant', 'ant_hole'], [18, 34, 30, 14, 4], 18),
     ],
   },
 ];
@@ -456,6 +466,8 @@ export const MAZE: Uint8Array = (() => {
     [1900, -1900, 1900, -2200], [1900, -2200, 0, -2200],
     [1900, -1900, 2600, -2600], [-1900, -1900, -2600, -2600],
     [1900, 1900, 2600, 2600], [-1900, 1900, -2600, 2600],
+    // 蚂蚁地狱传送门(花园左中部):出生点 → 左侧 → 传送门
+    [0, 1500, -2500, 1500], [-2500, 1500, -2500, 0],
   ];
   const distToSeg = (px: number, py: number, s: (typeof CORRIDORS)[number]): number => {
     const [x0, y0, x1, y1] = s;

@@ -1317,7 +1317,7 @@ export function drawPetalIcon(
 /** 天赋/技能圆形徽章(双层圆环 + 白色符号,对齐 florr 天赋图标) */
 export function drawTalentBadge(
   ctx: CanvasRenderingContext2D,
-  kind: 'speed' | 'magnet' | 'heal' | 'hp' | 'dmg',
+  kind: 'speed' | 'magnet' | 'heal' | 'hp' | 'dmg' | 'slots' | 'rotation' | 'luck',
   cx: number,
   cy: number,
   r: number,
@@ -1328,6 +1328,9 @@ export function drawTalentBadge(
     heal: ['#5cc45f', '#3a8f3d'],
     hp: ['#e0568a', '#ab3462'],
     dmg: ['#e0903c', '#ad6a24'],
+    slots: ['#7c6ce0', '#5345a8'],
+    rotation: ['#39b6c4', '#237d88'],
+    luck: ['#d8c24a', '#a68f22'],
   };
   const [inner, outer] = palette[kind] ?? ['#9aa0a6', '#6d7379'];
   ctx.save();
@@ -1397,6 +1400,36 @@ export function drawTalentBadge(
       ctx.lineTo(r * 0.5, -r * 0.5);
       ctx.lineTo(r * 0.5, -r * 0.1);
       ctx.stroke();
+      break;
+    }
+    case 'slots': {
+      // 三个格子:已装备的花瓣槽
+      for (const dx of [-0.36, 0, 0.36]) {
+        const s = r * 0.28;
+        ctx.strokeRect(dx * r - s / 2, -s / 2, s, s);
+      }
+      break;
+    }
+    case 'rotation': {
+      // 环形箭头表示旋转
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.42, -Math.PI * 0.4, Math.PI * 1.1);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(r * 0.42, -r * 0.02);
+      ctx.lineTo(r * 0.18, -r * 0.12);
+      ctx.lineTo(r * 0.46, -r * 0.26);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'luck': {
+      // 四叶草
+      for (const [dx, dy] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) {
+        ctx.beginPath();
+        ctx.arc(dx * r, dy * r, r * 0.24, 0, TAU);
+        ctx.fill();
+      }
       break;
     }
   }

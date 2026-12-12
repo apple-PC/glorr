@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>glorr 管理后台</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%2360a5fa'/><circle cx='16' cy='6' r='5' fill='%233b82f6'/><circle cx='16' cy='26' r='5' fill='%233b82f6'/><circle cx='6' cy='16' r='5' fill='%233b82f6'/><circle cx='26' cy='16' r='5' fill='%233b82f6'/></svg>" />
-  <script type="module" crossorigin src="../assets/admin-D_6BE34T.js"></script>
-  <link rel="modulepreload" crossorigin href="../assets/cloud-DGmtL4ck.js">
-  <link rel="stylesheet" crossorigin href="../assets/admin-GQwQ4bVh.css">
+  <script type="module" crossorigin src="../assets/admin-jchnkrCc.js"></script>
+  <link rel="modulepreload" crossorigin href="../assets/cloud-_H7tU1O-.js">
+  <link rel="stylesheet" crossorigin href="../assets/admin-C_O0NG20.css">
 </head>
 <body>
   <div id="loginview">
@@ -25,6 +25,8 @@
     <div class="topbar">
       <span class="title">glorr 管理后台</span>
       <span id="who" class="who"></span>
+      <button id="view-pass" class="btn">查看密码</button>
+      <button id="change-pass" class="btn">修改密码</button>
       <button id="logout" class="btn">退出</button>
     </div>
 
@@ -81,6 +83,22 @@
     <div class="modalbox">
       <div class="modalhead"><b id="inv-title">玩家背包</b><button id="inv-close" class="btn">关闭</button></div>
       <div id="inv-body" class="modalbody"></div>
+    </div>
+  </div>
+
+  <!-- 自建通用对话框(替代浏览器原生 prompt/confirm) -->
+  <div id="dialog-modal" class="modal hidden">
+    <div class="modalbox dialogbox">
+      <div class="modalhead"><b id="dlg-title">提示</b><button id="dlg-x" class="btn">✕</button></div>
+      <div class="modalbody">
+        <div id="dlg-text" class="dlg-text"></div>
+        <input id="dlg-input" class="dlg-input hidden" />
+        <div id="dlg-msg" class="msg"></div>
+        <div class="dlg-actions">
+          <button id="dlg-cancel" class="btn">取消</button>
+          <button id="dlg-ok" class="btn primary">确定</button>
+        </div>
+      </div>
     </div>
   </div>
 

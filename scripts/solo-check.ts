@@ -447,6 +447,10 @@ async function main(): Promise<void> {
       await cdp.eval(key(p.k));
       const opened = await cdp.eval(visible(p.id));
       allOk = check(`${p.label} 键可打开`, opened === true) && allOk;
+      if (p.id === 'talentmodal') {
+        const talentCount = await cdp.eval(`document.querySelectorAll('#talentnodes .tnode').length`);
+        allOk = check('天赋树显示全部 8 个节点', talentCount === 8, `${talentCount} 个节点`) && allOk;
+      }
       const others = panelKeys.filter((o) => o.id !== p.id);
       const oc = (await cdp.eval(`(${others.map((o) => visible(o.id)).join(' || ')}) === false`)) as boolean;
       allOk = check(`${p.label} 打开时其他面板关闭`, oc === true) && allOk;
@@ -542,9 +546,13 @@ async function main(): Promise<void> {
     ) && allOk;
     allOk = check('出生点仍在花园(非生态区)', world?.spawnBiome === 'garden', String(world?.spawnBiome)) && allOk;
 
-    // 多地图:花园/沙漠/海洋/丛林/冥界独立存在,可切换且刷怪与 HUD 同步
+    // 多地图:花园/沙漠/海洋/丛林/冥界/蚂蚁地狱独立存在,可切换且刷怪与 HUD 同步
     const mapList = (await cdp.eval(`window.__map.maps`)) as { id: string; name: string; half: number; portals: number; zones: number }[];
-    allOk = check('多地图系统(5 张独立地图)', Array.isArray(mapList) && mapList.length >= 5 && ['garden', 'desert', 'ocean', 'jungle', 'hell'].every((id) => mapList.some((m) => m.id === id)), JSON.stringify(mapList?.map((m) => m.id))) && allOk;
+    allOk = check('多地图系统(6 张独立地图含蚂蚁地狱)', Array.isArray(mapList) && mapList.length >= 6 && ['garden', 'desert', 'ocean', 'jungle', 'hell', 'ant_hell'].every((id) => mapList.some((m) => m.id === id)), JSON.stringify(mapList?.map((m) => m.id))) && allOk;
+    const bigMaps = (await cdp.eval(`window.__map.maps`)) as { id: string; half: number }[];
+    allOk = check('沙漠/丛林/冥界地图已放大', ['desert', 'jungle', 'hell'].every((id) => (bigMaps.find((m) => m.id === id)?.half ?? 0) >= 3400), JSON.stringify(bigMaps.filter((m) => ['desert', 'jungle', 'hell'].includes(m.id)))) && allOk;
+    const gardenHasAntPortal = (await cdp.eval(`window.__map.maps.find((m)=>m.id==='garden').portals >= 7`)) as boolean;
+    allOk = check('花园含蚂蚁地狱传送门', gardenHasAntPortal === true, String(gardenHasAntPortal)) && allOk;
     await cdp.eval(`window.__map.switchMap('desert')`);
     await new Promise((r) => setTimeout(r, 700));
     const desertInfo = (await cdp.eval(`({ id: window.__map.mapId, x: Math.round(window.__glorr.x), y: Math.round(window.__glorr.y), zone: document.getElementById('zonetext').textContent })`)) as { id: string; x: number; y: number; zone: string };
@@ -847,6 +855,18 @@ async function main(): Promise<void> {
       return { panel: true, opened, stayed, tabs, list };
     })()`) as { panel: boolean; opened?: boolean; stayed?: boolean; tabs?: number; list?: boolean } | null;
     allOk = check('账号页排行榜本页展开且不跳转游戏', boardInline?.panel === true && boardInline.opened === true && boardInline.stayed === true && boardInline.tabs === 3 && boardInline.list === true, JSON.stringify(boardInline)) && allOk;
+    // 邮箱/好友/私聊 UI 存在,排行榜有加好友列,私聊窗口可开关
+    const socialUI = await cdp.eval(`(() => {
+      const head = document.querySelector('#acc-board-panel .bhead');
+      const cols = head ? head.children.length : 0;
+      return {
+        mail: !!document.getElementById('mailbtn') && !!document.getElementById('mailbadge'),
+        inbox: !!document.getElementById('inbox-list') && !!document.getElementById('friends-list'),
+        chat: !!document.getElementById('chat-modal') && !!document.getElementById('chat-send'),
+        cols
+      };
+    })()`) as { mail: boolean; inbox: boolean; chat: boolean; cols: number } | null;
+    allOk = check('账号页邮箱/好友/私聊 UI 齐全且排行榜含加好友列', socialUI?.mail === true && socialUI.inbox === true && socialUI.chat === true && socialUI.cols === 5, JSON.stringify(socialUI)) && allOk;
 
     // 管理端:仅两个 Supabase 管理员账号可登录,登录后直接管理玩家
     try {
@@ -882,8 +902,24 @@ async function main(): Promise<void> {
     allOk = check('图表可收起与展开', toggleOk === true) && allOk;
     const invOk = await waitFor(cdp, `(() => { const b = [...document.querySelectorAll('#rows button')].find((x) => x.textContent === '背包'); if (!b) return false; b.click(); const ok = !document.getElementById('inventory-modal').classList.contains('hidden') && document.querySelectorAll('#inv-body .petal-chip').length > 0; document.getElementById('inv-close').click(); return ok; })()`, 8000);
     allOk = check('玩家背包视图可打开并显示花瓣', invOk === true) && allOk;
-    const deleteGuard = await cdp.eval(`(function(){ const b = [...document.querySelectorAll('#rows button')].find((x) => x.textContent === '删除'); if (!b) return false; let prompted = false, confirmed = false; const op = window.prompt, oc = window.confirm; window.prompt = () => { prompted = true; return null; }; window.confirm = () => { confirmed = true; return true; }; b.click(); window.prompt = op; window.confirm = oc; return prompted && !confirmed; })()`);
-    allOk = check('删除玩家需先输入管理员密码', deleteGuard === true) && allOk;
+    const deleteGuard = await cdp.eval(`(function(){
+      const b = [...document.querySelectorAll('#rows button')].find((x) => x.textContent === '删除');
+      if (!b) return { found: false };
+      let nativeCalled = false;
+      const op = window.prompt, oc = window.confirm;
+      window.prompt = () => { nativeCalled = true; return null; };
+      window.confirm = () => { nativeCalled = true; return true; };
+      b.click();
+      window.prompt = op; window.confirm = oc;
+      const modal = document.getElementById('dialog-modal');
+      const opened = modal && !modal.classList.contains('hidden');
+      const title = (document.getElementById('dlg-title')?.textContent || '');
+      const inputType = (document.getElementById('dlg-input')?.type || '');
+      const result = { found: true, opened: !!opened, nativeCalled, title, inputType };
+      document.getElementById('dlg-cancel')?.click();
+      return result;
+    })()`) as { found: boolean; opened: boolean; nativeCalled: boolean; title: string; inputType: string } | null;
+    allOk = check('删除玩家用自建窗口验证管理员密码(无原生对话框)', deleteGuard?.found === true && deleteGuard.opened === true && deleteGuard.nativeCalled === false && /密码/.test(deleteGuard.title) && deleteGuard.inputType === 'password', JSON.stringify(deleteGuard)) && allOk;
 
     const errs = cdp.exceptions.filter((e) => !e.includes('favicon'));
     allOk = check('页面无未捕获异常', errs.length === 0, errs.slice(0, 3).join(' || ')) && allOk;

@@ -36,6 +36,71 @@ function setMsg(text: string, ok = false): void {
   el.className = `msg${ok ? ' ok' : ''}`;
 }
 
+// ---------- 自建对话框(替代浏览器原生 prompt/confirm) ----------
+
+interface DialogOptions {
+  title: string;
+  text: string;
+  /** 传入则显示输入框,值为默认值 */
+  input?: string;
+  inputType?: string;
+  inputPlaceholder?: string;
+  confirmText?: string;
+  danger?: boolean;
+  /** 返回错误字符串表示校验失败,不关闭对话框 */
+  validate?: (value: string) => string;
+}
+
+let dialogResolve: ((v: string | null) => void) | null = null;
+let dialogValidate: ((v: string) => string) | null = null;
+
+function closeDialog(value: string | null): void {
+  $('dialog-modal').classList.add('hidden');
+  $('dlg-msg').textContent = '';
+  const r = dialogResolve;
+  dialogResolve = null;
+  dialogValidate = null;
+  r?.(value);
+}
+
+/** 自建模态:确认/输入。取消返回 null,确认返回输入值(无输入框返回 '') */
+function dialog(opt: DialogOptions): Promise<string | null> {
+  $('dlg-title').textContent = opt.title;
+  $('dlg-text').textContent = opt.text;
+  const input = $('dlg-input') as HTMLInputElement;
+  const withInput = opt.input !== undefined;
+  input.classList.toggle('hidden', !withInput);
+  if (withInput) {
+    input.type = opt.inputType ?? 'text';
+    input.value = opt.input ?? '';
+    input.placeholder = opt.inputPlaceholder ?? '';
+  }
+  const ok = $('dlg-ok') as HTMLButtonElement;
+  ok.textContent = opt.confirmText ?? '确定';
+  ok.classList.toggle('primary', !opt.danger);
+  ok.classList.toggle('danger', !!opt.danger);
+  dialogValidate = opt.validate ?? null;
+  $('dialog-modal').classList.remove('hidden');
+  if (withInput) { input.focus(); input.select(); }
+  return new Promise((resolve) => { dialogResolve = resolve; });
+}
+
+$('dlg-ok').addEventListener('click', () => {
+  const input = $('dlg-input') as HTMLInputElement;
+  const value = input.classList.contains('hidden') ? '' : input.value;
+  if (dialogValidate) {
+    const err = dialogValidate(value);
+    if (err) { $('dlg-msg').textContent = err; return; }
+  }
+  closeDialog(value);
+});
+$('dlg-cancel').addEventListener('click', () => closeDialog(null));
+$('dlg-x').addEventListener('click', () => closeDialog(null));
+$('dialog-modal').addEventListener('click', (e) => { if (e.target === $('dialog-modal')) closeDialog(null); });
+($('dlg-input') as HTMLInputElement).addEventListener('keydown', (e) => {
+  if ((e as KeyboardEvent).key === 'Enter') ($('dlg-ok') as HTMLButtonElement).click();
+});
+
 function fmtUptime(sec: number): string {
   if (!sec) return '0m';
   if (sec < 60) return `${sec}s`;
@@ -249,7 +314,9 @@ async function login(): Promise<void> {
     const uid = j.user?.id ?? '';
     if (!j.access_token || !ADMIN_IDS.includes(uid)) throw new Error('该账号不是管理员');
     adminEmail = j.user?.email || email;
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: j.access_token, uid, email: adminEmail }));
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+      token: j.access_token, uid, email: adminEmail, password,
+    }));
     msg.textContent = '';
     showDash();
     void loadRows();
@@ -285,11 +352,77 @@ function logout(): void {
   $('login-msg').textContent = '';
 }
 
+/** 从会话读取本管理员登录时保存的密码(仅本机本会话,Supabase 不存明文) */
+function savedPassword(): string {
+  try {
+    return String((JSON.parse(sessionStorage.getItem(SESSION_KEY) || '{}') as { password?: string }).password ?? '');
+  } catch { return ''; }
+}
+
+function viewPassword(): void {
+  const pw = savedPassword();
+  void dialog({
+    title: '查看管理员密码',
+    text: pw
+      ? `当前会话使用的管理员密码：\n\n${pw}\n\n（仅本机本会话可见；Supabase 服务端只保存哈希，无法找回明文。）`
+      : '当前会话没有保存密码记录。请退出后重新登录，即可在本机查看。',
+    confirmText: '知道了',
+  });
+}
+
+async function changePassword(): Promise<void> {
+  const current = savedPassword();
+  const next = await dialog({
+    title: '修改管理员密码',
+    text: current
+      ? `当前密码：${current}\n请输入新密码（至少 6 位）。修改后请使用新密码登录。`
+      : '请输入新密码（至少 6 位）。修改后请使用新密码登录。',
+    input: '',
+    inputType: 'password',
+    inputPlaceholder: '新密码',
+    confirmText: '确认修改',
+    validate: (v) => (v.length >= 6 ? '' : '新密码至少 6 位'),
+  });
+  if (next === null) return;
+  const again = await dialog({
+    title: '确认新密码',
+    text: '请再次输入新密码以确认。',
+    input: '',
+    inputType: 'password',
+    inputPlaceholder: '再次输入新密码',
+    confirmText: '提交',
+    validate: (v) => (v === next ? '' : '两次输入的密码不一致'),
+  });
+  if (again === null) return;
+  try {
+    const c = loadConfig();
+    const token = (JSON.parse(sessionStorage.getItem(SESSION_KEY) || '{}') as { token?: string }).token || '';
+    if (!token) throw new Error('登录已过期,请重新登录');
+    const res = await fetch(`${c.supabaseUrl}/auth/v1/user`, {
+      method: 'PUT',
+      headers: { apikey: c.supabaseKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: next }),
+    });
+    if (!res.ok) throw new Error(`修改失败(${res.status}) ${(await res.text()).slice(0, 120)}`);
+    // 同步更新本地保存的密码,方便下次查看
+    const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || '{}') as Record<string, unknown>;
+    s.password = next;
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
+    setMsg('密码已修改,请使用新密码登录', true);
+    void dialog({ title: '修改成功', text: '密码已更新。为确保安全,即将退出,请用新密码重新登录。', confirmText: '好的' });
+    logout();
+  } catch (err) {
+    setMsg(err instanceof Error ? err.message : String(err));
+  }
+}
+
 $('loginform').addEventListener('submit', (e) => {
   e.preventDefault();
   void login();
 });
 $('logout').addEventListener('click', logout);
+$('view-pass').addEventListener('click', viewPassword);
+$('change-pass').addEventListener('click', () => void changePassword());
 
 // ---------- 数据 ----------
 
@@ -463,7 +596,14 @@ async function editProfile(
   label: string,
   current: number,
 ): Promise<void> {
-  const input = window.prompt(`设置 ${row.display_name} 的${label}`, String(current));
+  const input = await dialog({
+    title: '修改玩家数据',
+    text: `设置 ${row.display_name} 的${label}`,
+    input: String(current),
+    inputType: 'number',
+    confirmText: '保存',
+    validate: (v) => (/^-?\d+(\.\d+)?$/.test(v.trim()) ? '' : '请输入有效数字'),
+  });
   if (input === null) return;
   const num = Math.max(0, Math.round(Number(input) || 0));
   try {
@@ -480,7 +620,13 @@ async function editProfile(
 }
 
 async function resetProfile(row: ProfileRow): Promise<void> {
-  if (!window.confirm(`重置 ${row.display_name} 的战绩?`)) return;
+  const ok = await dialog({
+    title: '重置战绩',
+    text: `确定重置 ${row.display_name} 的战绩?\n等级、经验、时长、击杀将清零,此操作不可恢复。`,
+    confirmText: '确认重置',
+    danger: true,
+  });
+  if (ok === null) return;
   try {
     const out = await supa('PATCH', `/rest/v1/profiles?id=eq.${encodeURIComponent(row.id)}`, {
       level: 1, total_xp: 0, play_seconds: 0, kills: 0, updated_at: new Date().toISOString(),
@@ -494,12 +640,16 @@ async function resetProfile(row: ProfileRow): Promise<void> {
 }
 
 async function deletePlayer(row: ProfileRow): Promise<void> {
-  const pw = window.prompt(`删除玩家 ${row.display_name} 需要验证管理员密码（${adminEmail}）：`);
+  const pw = await dialog({
+    title: '验证管理员密码',
+    text: `删除玩家 ${row.display_name} 需要验证管理员密码（${adminEmail}）：`,
+    input: '',
+    inputType: 'password',
+    inputPlaceholder: '管理员密码',
+    confirmText: '验证',
+    validate: (v) => (v ? '' : '请输入管理员密码'),
+  });
   if (pw === null) return;
-  if (!pw) {
-    setMsg('未输入管理员密码，删除已取消');
-    return;
-  }
   try {
     const res = await fetch(`${CLOUD.supabaseUrl}/auth/v1/token?grant_type=password`, {
       method: 'POST',
@@ -510,7 +660,13 @@ async function deletePlayer(row: ProfileRow): Promise<void> {
       setMsg('管理员密码错误，删除已取消');
       return;
     }
-    if (!window.confirm(`确认删除 ${row.display_name}?账号与战绩将一并移除,不可恢复!`)) return;
+    const ok = await dialog({
+      title: '确认删除',
+      text: `确认删除 ${row.display_name}?\n账号与战绩将一并移除,不可恢复!`,
+      confirmText: '确认删除',
+      danger: true,
+    });
+    if (ok === null) return;
     const out = await supa('DELETE', `/rest/v1/profiles?id=eq.${encodeURIComponent(row.id)}`);
     if (Array.isArray(out) && out.length === 0) throw new Error('没有权限删除该玩家');
     setMsg(`已删除 ${row.display_name}`, true);

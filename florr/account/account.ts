@@ -3,7 +3,12 @@
 import { RARITY_COLORS, START_KIT, rarityName } from '@/data/rules';
 import { getPetal } from '@/data/petals';
 import { applyI18n, t } from '@/i18n';
-import { cloudAuth, clearSession, fetchLeaderboard, fetchProfile, isConfigured, loadConfig, loadSession, type BoardSort } from '@/cloud/cloud';
+import {
+  cloudAuth, clearSession, fetchLeaderboard, fetchProfile, isConfigured, loadConfig, loadSession,
+  listInbox, unreadCount, listFriends, sendMail, markMailRead, deleteMail,
+  acceptFriendRequest, removeFriend, myUid,
+  type BoardSort, type MailRow, type FriendRow,
+} from '@/cloud/cloud';
 
 const USERS_KEY = 'glorr.users';
 const CUR_KEY = 'glorr.currentAccount';
@@ -152,6 +157,7 @@ async function renderProfile(): Promise<void> {
     writeSave(char);
   }
   showProfile();
+  void refreshBadge();
   $('pname').textContent = remote?.name || cloud?.name || u?.name || name || '—';
   $('pmeta').textContent = `${t('common.level')} ${char.level} · ${t('common.xp')} ${char.totalXp} · ${t('common.kills')} ${char.kills}`;
 
@@ -324,6 +330,258 @@ function logout(): void {
   showAuth();
 }
 
+// ---------- 邮箱 / 好友 / 私聊 ----------
+
+const friendUids = new Set<string>();
+let inboxCache: MailRow[] = [];
+let friendsCache: FriendRow[] = [];
+let chatTarget: FriendRow | null = null;
+
+function setSocialMsg(text: string, kind: 'err' | 'ok' | '' = ''): void {
+  setMsg('social-msg', text, kind);
+}
+
+function fmtMailTime(v: string): string {
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** 刷新未读红点 */
+async function refreshBadge(): Promise<void> {
+  const badge = $('mailbadge');
+  try {
+    const n = await unreadCount();
+    if (n > 0) {
+      badge.textContent = String(n > 99 ? 99 : n);
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  } catch {
+    badge.classList.add('hidden');
+  }
+}
+
+function renderInbox(): void {
+  const list = $('inbox-list');
+  list.innerHTML = '';
+  if (!inboxCache.length) {
+    list.innerHTML = `<div class="empty">${t('mail.empty')}</div>`;
+    return;
+  }
+  const me = myUid();
+  for (const m of inboxCache) {
+    const incoming = m.toUid === me;
+    const item = document.createElement('div');
+    item.className = `mail-item${!m.read && incoming ? ' unread' : ''}`;
+    const top = document.createElement('div');
+    top.className = 'mi-top';
+    const who = document.createElement('b');
+    who.textContent = incoming ? m.fromName : m.toName;
+    const kind = document.createElement('span');
+    kind.className = 'mi-kind';
+    kind.textContent = m.kind === 'friend_req' ? t('mail.friendReq') : t('mail.chatLabel');
+    const time = document.createElement('span');
+    time.className = 'mi-time';
+    time.textContent = fmtMailTime(m.createdAt);
+    top.append(who, kind, time);
+    const body = document.createElement('div');
+    body.className = 'mi-body';
+    body.textContent = m.kind === 'friend_req' ? (m.body || t('mail.friendReqBody')) : m.body;
+    item.append(top, body);
+    const actions = document.createElement('div');
+    actions.className = 'mi-actions';
+    if (incoming && m.kind === 'friend_req' && !friendUids.has(m.fromUid)) {
+      const accept = document.createElement('button');
+      accept.className = 'green';
+      accept.textContent = t('mail.accept');
+      accept.addEventListener('click', (e) => { e.stopPropagation(); void acceptMail(m); });
+      actions.appendChild(accept);
+    }
+    if (incoming && m.kind === 'friend_req') {
+      const del = document.createElement('button');
+      del.className = 'danger';
+      del.textContent = t('common.close');
+      del.addEventListener('click', (e) => { e.stopPropagation(); void removeMail(m); });
+      actions.appendChild(del);
+    }
+    if (m.kind === 'chat') {
+      const peer = incoming ? m.fromUid : m.toUid;
+      const peerName = incoming ? m.fromName : m.toName;
+      if (peer && peer !== me) {
+        const reply = document.createElement('button');
+        reply.textContent = t('mail.reply');
+        reply.addEventListener('click', (e) => { e.stopPropagation(); openChat({ uid: peer, name: peerName, createdAt: m.createdAt }); });
+        actions.appendChild(reply);
+      }
+      const del = document.createElement('button');
+      del.className = 'danger';
+      del.textContent = t('common.close');
+      del.addEventListener('click', (e) => { e.stopPropagation(); void removeMail(m); });
+      actions.appendChild(del);
+    }
+    if (actions.children.length) item.appendChild(actions);
+    if (incoming && !m.read) {
+      item.addEventListener('click', () => {
+        void markMailRead(m.id).then(() => { m.read = true; item.classList.remove('unread'); void refreshBadge(); });
+      });
+    }
+    list.appendChild(item);
+  }
+}
+
+function renderFriends(): void {
+  const list = $('friends-list');
+  list.innerHTML = '';
+  if (!friendsCache.length) {
+    list.innerHTML = `<div class="empty">${t('mail.noFriends')}</div>`;
+    return;
+  }
+  for (const f of friendsCache) {
+    const item = document.createElement('div');
+    item.className = 'mail-item';
+    const top = document.createElement('div');
+    top.className = 'mi-top';
+    const b = document.createElement('b');
+    b.textContent = f.name;
+    top.appendChild(b);
+    const actions = document.createElement('div');
+    actions.className = 'mi-actions';
+    const chat = document.createElement('button');
+    chat.className = 'green';
+    chat.textContent = t('mail.chat');
+    chat.addEventListener('click', () => openChat(f));
+    const del = document.createElement('button');
+    del.className = 'danger';
+    del.textContent = t('mail.remove');
+    del.addEventListener('click', () => void unfriend(f));
+    actions.append(chat, del);
+    item.append(top, actions);
+    list.appendChild(item);
+  }
+}
+
+async function loadSocial(): Promise<void> {
+  setSocialMsg(t('common.loading') + '…');
+  try {
+    [inboxCache, friendsCache] = await Promise.all([listInbox(), listFriends()]);
+    friendUids.clear();
+    for (const f of friendsCache) friendUids.add(f.uid);
+    renderInbox();
+    renderFriends();
+    setSocialMsg('');
+    void refreshBadge();
+    if (!$('acc-board-panel').classList.contains('hidden')) void loadBoard();
+  } catch (e) {
+    setSocialMsg(e instanceof Error ? e.message : String(e), 'err');
+  }
+}
+
+async function acceptMail(m: MailRow): Promise<void> {
+  try {
+    await acceptFriendRequest(m);
+    setSocialMsg(t('mail.acceptOk'), 'ok');
+    await loadSocial();
+  } catch (e) { setSocialMsg(e instanceof Error ? e.message : String(e), 'err'); }
+}
+
+async function removeMail(m: MailRow): Promise<void> {
+  try { await deleteMail(m.id); await loadSocial(); }
+  catch (e) { setSocialMsg(e instanceof Error ? e.message : String(e), 'err'); }
+}
+
+async function unfriend(f: FriendRow): Promise<void> {
+  try {
+    await removeFriend(f.uid);
+    setSocialMsg(t('mail.removeOk'), 'ok');
+    await loadSocial();
+  } catch (e) { setSocialMsg(e instanceof Error ? e.message : String(e), 'err'); }
+}
+
+async function addFriendFromBoard(uid: string, name: string, btn: HTMLButtonElement): Promise<void> {
+  if (friendUids.has(uid)) return;
+  try {
+    await sendMail('friend_req', uid, name);
+    btn.textContent = t('mail.sent');
+    btn.disabled = true;
+    setSocialMsg(t('mail.sentOk'), 'ok');
+  } catch (e) { setSocialMsg(e instanceof Error ? e.message : String(e), 'err'); }
+}
+
+function openChat(peer: FriendRow): void {
+  chatTarget = peer;
+  $('chat-title').textContent = `${t('mail.chatWith')} ${peer.name}`;
+  $('chat-modal').classList.remove('hidden');
+  void loadChat();
+}
+
+async function loadChat(): Promise<void> {
+  const log = $('chat-log');
+  log.innerHTML = '';
+  if (!chatTarget) return;
+  try {
+    const me = myUid();
+    const mails = await listInbox();
+    const thread = mails.filter((m) => m.kind === 'chat'
+      && ((m.fromUid === me && m.toUid === chatTarget!.uid) || (m.toUid === me && m.fromUid === chatTarget!.uid)))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    for (const m of thread) {
+      const d = document.createElement('div');
+      d.className = `chatmsg ${m.fromUid === me ? 'mine' : 'theirs'}`;
+      const body = document.createElement('span');
+      body.textContent = m.body;
+      const time = document.createElement('span');
+      time.className = 'cm-time';
+      time.textContent = fmtMailTime(m.createdAt);
+      d.append(body, time);
+      log.appendChild(d);
+      if (m.toUid === me && !m.read) void markMailRead(m.id).then(() => void refreshBadge());
+    }
+    log.scrollTop = log.scrollHeight;
+  } catch (e) {
+    log.innerHTML = `<div class="empty">${e instanceof Error ? e.message : String(e)}</div>`;
+  }
+}
+
+async function sendChat(): Promise<void> {
+  if (!chatTarget) return;
+  const input = $('chat-text') as HTMLInputElement;
+  const text = input.value.trim();
+  if (!text) return;
+  try {
+    await sendMail('chat', chatTarget.uid, chatTarget.name, text);
+    input.value = '';
+    await loadChat();
+  } catch (e) { setSocialMsg(e instanceof Error ? e.message : String(e), 'err'); }
+}
+
+function showSocialTab(which: 'inbox' | 'friends'): void {
+  $('tab-inbox').classList.toggle('active', which === 'inbox');
+  $('tab-friends').classList.toggle('active', which === 'friends');
+  $('inbox-list').classList.toggle('hidden', which !== 'inbox');
+  $('friends-list').classList.toggle('hidden', which !== 'friends');
+}
+
+function bindSocial(): void {
+  const openPanel = (tab: 'inbox' | 'friends') => {
+    $('social-panel').classList.remove('hidden');
+    showSocialTab(tab);
+    void loadSocial();
+  };
+  $('mailbtn').addEventListener('click', () => openPanel('inbox'));
+  $('mail-open').addEventListener('click', () => openPanel('inbox'));
+  $('friends-open').addEventListener('click', () => openPanel('friends'));
+  $('tab-inbox').addEventListener('click', () => showSocialTab('inbox'));
+  $('tab-friends').addEventListener('click', () => showSocialTab('friends'));
+  $('chat-close').addEventListener('click', () => { $('chat-modal').classList.add('hidden'); chatTarget = null; void refreshBadge(); });
+  $('chat-send').addEventListener('click', () => void sendChat());
+  ($('chat-text') as HTMLInputElement).addEventListener('keydown', (e) => {
+    if ((e as KeyboardEvent).key === 'Enter') void sendChat();
+  });
+}
+
 // ---------- 内嵌排行榜(不跳转主游戏界面) ----------
 
 let boardSort: BoardSort = 'totalXp';
@@ -343,9 +601,23 @@ async function loadBoard(): Promise<void> {
         : String(boardSort === 'kills' ? r.kills : Math.floor(r.totalXp));
       const row = document.createElement('div');
       row.className = 'brow';
-      row.innerHTML = `<span>${i + 1}</span><span></span><span>${r.level}</span><span></span>`;
+      row.innerHTML = `<span>${i + 1}</span><span></span><span>${r.level}</span><span></span><span></span>`;
       (row.children[1] as HTMLElement).textContent = r.name;
       (row.children[3] as HTMLElement).textContent = value;
+      const actCell = row.children[4] as HTMLElement;
+      const me = myUid();
+      if (r.uid && r.uid !== me) {
+        const add = document.createElement('button');
+        add.className = 'board-add';
+        add.type = 'button';
+        add.textContent = t('board.addFriend');
+        const linked = friendUids.has(r.uid);
+        if (linked) { add.textContent = t('board.added'); add.disabled = true; }
+        add.addEventListener('click', () => void addFriendFromBoard(r.uid, r.name, add));
+        actCell.appendChild(add);
+      } else {
+        actCell.textContent = r.uid === me ? t('board.me') : '—';
+      }
       list.appendChild(row);
     }
   } catch (e) {
@@ -375,6 +647,7 @@ function bindBoard(): void {
 
 function bind(): void {
   bindBoard();
+  bindSocial();
   $('tab-login').addEventListener('click', () => setMode('login'));
   $('tab-register').addEventListener('click', () => setMode('register'));
   $('acc-go').addEventListener('click', () => void submit());

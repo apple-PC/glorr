@@ -410,7 +410,7 @@ sim.onEntGone = (e) => {
 // 界面流程:先选地图 → 再点准备 → 游玩;退出游戏回到地图选择
 // ---------------------------------------------------------------------------
 const readyBtn = document.getElementById('readybtn') as HTMLButtonElement;
-const MAP_IDS = ['garden', 'desert', 'ocean', 'jungle', 'hell'] as const;
+const MAP_IDS = ['garden', 'desert', 'ocean', 'jungle', 'hell', 'ant_hell'] as const;
 type MapId = (typeof MAP_IDS)[number];
 let startMap: MapId | null = null;
 

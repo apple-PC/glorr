@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>glorr — 账号</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%23ffd94d'/><circle cx='16' cy='6' r='5' fill='%23ff8fb3'/><circle cx='16' cy='26' r='5' fill='%23ff8fb3'/><circle cx='6' cy='16' r='5' fill='%23ff8fb3'/><circle cx='26' cy='16' r='5' fill='%23ff8fb3'/></svg>" />
-  <script type="module" crossorigin src="../assets/account-BXa9qV7W.js"></script>
-  <link rel="modulepreload" crossorigin href="../assets/cloud-DGmtL4ck.js">
-  <link rel="stylesheet" crossorigin href="../assets/account-BCJX9T0K.css">
+  <script type="module" crossorigin src="../assets/account-CmyVIT5_.js"></script>
+  <link rel="modulepreload" crossorigin href="../assets/cloud-_H7tU1O-.js">
+  <link rel="stylesheet" crossorigin href="../assets/account-D7PrxXFP.css">
 </head>
 <body>
   <div class="wrap">
@@ -33,9 +33,29 @@
             <div class="pname" id="pname">—</div>
             <div class="pmeta" id="pmeta">—</div>
           </div>
+          <button id="mailbtn" class="mailbtn" type="button" title="邮箱">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M2 5h20v14H2z"/><path fill="var(--card-bg,#1b2a1f)" d="M3 6l9 7 9-7v1L12 14 3 7z"/></svg>
+            <span id="mailbadge" class="mailbadge hidden">0</span>
+          </button>
         </div>
         <div class="sectitle" data-i18n="common.inventory">背包</div>
         <div id="pinv" class="pinv"></div>
+
+        <div class="sectitle"><span data-i18n="mail.title">邮箱</span></div>
+        <div class="row">
+          <button id="mail-open" class="btn ghost" type="button" data-i18n="mail.inbox">收件箱</button>
+          <button id="friends-open" class="btn ghost" type="button" data-i18n="mail.friends">好友</button>
+        </div>
+        <div id="social-panel" class="hidden social-panel">
+          <div class="social-tabs">
+            <button id="tab-inbox" class="btab active" type="button" data-i18n="mail.inbox">收件箱</button>
+            <button id="tab-friends" class="btab" type="button" data-i18n="mail.friends">好友</button>
+          </div>
+          <div id="social-msg" class="msg"></div>
+          <div id="inbox-list" class="mail-list"></div>
+          <div id="friends-list" class="mail-list hidden"></div>
+        </div>
+
         <div class="sectitle" data-i18n="common.leaderboard">排行榜</div>
         <div class="row"><button id="acc-board" class="btn ghost" type="button" data-i18n="common.leaderboard">排行榜</button></div>
         <div id="acc-board-panel" class="hidden">
@@ -44,13 +64,24 @@
             <button class="btab" type="button" data-sort="playSeconds" data-i18n="board.tab.time">游玩时长</button>
             <button class="btab" type="button" data-sort="kills" data-i18n="board.tab.kills">击杀数</button>
           </div>
-          <div class="bhead"><span data-i18n="board.rank">#</span><span data-i18n="board.player">玩家</span><span data-i18n="board.level">等级</span><span data-i18n="board.value">数值</span></div>
+          <div class="bhead"><span data-i18n="board.rank">#</span><span data-i18n="board.player">玩家</span><span data-i18n="board.level">等级</span><span data-i18n="board.value">数值</span><span data-i18n="board.addFriend">加好友</span></div>
           <div id="acc-board-list" class="blist"></div>
           <div id="acc-board-msg" class="msg"></div>
         </div>
         <div class="row">
           <button id="logout" class="btn danger" type="button" data-i18n="account.logout">退出登录</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="chat-modal" class="chat-modal hidden">
+    <div class="chatbox">
+      <div class="chathead"><b id="chat-title">私聊</b><button id="chat-close" class="btn ghost" type="button" data-i18n="common.close">关闭</button></div>
+      <div id="chat-log" class="chatlog"></div>
+      <div class="chat-input-row">
+        <input id="chat-text" maxlength="300" data-i18n-placeholder="mail.chatPlaceholder" placeholder="输入消息…" />
+        <button id="chat-send" class="btn primary" type="button" data-i18n="mail.send">发送</button>
       </div>
     </div>
   </div>
