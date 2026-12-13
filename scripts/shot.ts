@@ -7,7 +7,9 @@ import WebSocket from 'ws';
 
 const DOCS = path.resolve('docs');
 const PORT_SITE = 8123;
-const PORT_CDP = 9341;
+// 用进程相关的调试端口/配置目录,避免上一次截图进程残留占用导致挂起
+const PORT_CDP = 9400 + (process.pid % 500);
+const PROFILE = `/tmp/glorr-shot-profile-${process.pid}`;
 const PAGE = `http://127.0.0.1:${PORT_SITE}/`;
 
 const BROWSERS = [
@@ -96,12 +98,13 @@ async function waitFor(cdp: { eval: (e: string) => Promise<unknown> }, expr: str
 async function main(): Promise<void> {
   const chrome: ChildProcess = spawn(
     findBrowser(),
-    [`--headless=new`, `--no-sandbox`, `--disable-gpu`, `--window-size=1280,800`, `--remote-debugging-port=${PORT_CDP}`, '--user-data-dir=/tmp/glorr-shot-profile', PAGE],
+    [`--headless=new`, `--no-sandbox`, `--disable-gpu`, `--window-size=1280,800`, `--remote-debugging-port=${PORT_CDP}`, `--user-data-dir=${PROFILE}`, PAGE],
   );
   const srv = await startServer();
   await new Promise((r) => setTimeout(r, 1500));
   const cdp = await connectCdp();
   await waitFor(cdp, `!document.getElementById('menuscreen').classList.contains('hidden')`, 10000);
+  await cdp.eval(`(() => { window.confirm = () => true; window.__map.enterMenu(); return true; })()`);
   await cdp.eval(`document.getElementById('map-garden').click()`);
   await cdp.eval(`document.getElementById('readybtn').click()`);
   await waitFor(cdp, `!document.getElementById('hud').classList.contains('hidden')`, 12000);
@@ -169,6 +172,17 @@ async function main(): Promise<void> {
   }
   await cdp.eval(`window.__map.switchMap('garden')`);
   await new Promise((r) => setTimeout(r, 800));
+  // 传送门实机:白色六边形门 + 花朵螺旋收束 + 黑圈收拢/中心开口
+  await cdp.eval(`(() => { window.__map.triggerPortal('ant_hell', 360, 1500); return true; })()`);
+  await new Promise((r) => setTimeout(r, 260));
+  await cdp.shot('/tmp/glorr_portal_spin.png');
+  await new Promise((r) => setTimeout(r, 900));
+  await cdp.shot('/tmp/glorr_portal_black.png');
+  await waitFor(cdp, `window.__map.portalTransition.phase === 'open'`, 5000);
+  await new Promise((r) => setTimeout(r, 260));
+  await cdp.shot('/tmp/glorr_portal_open.png');
+  await new Promise((r) => setTimeout(r, 900));
+  await cdp.eval(`window.__map.switchMap('garden')`);
   // 体型分级对比:把 6 只被动怪排成不同稀有度,核对放大后的视觉表现
   await cdp.eval(`document.getElementById('hud').style.display=''; document.getElementById('minimap').style.display='';`);
   await cdp.eval(`(() => {
@@ -192,10 +206,11 @@ async function main(): Promise<void> {
   })()`);
   await new Promise((r) => setTimeout(r, 500));
   await cdp.shot('/tmp/glorr_sizes.png');
-  console.log('截图已保存: /tmp/glorr_full.png , /tmp/glorr_drops.png , /tmp/glorr_bag.png , /tmp/glorr_talents.png , /tmp/glorr_craft.png , /tmp/glorr_settings.png , /tmp/glorr_settings_esc.png , /tmp/glorr_map.png , /tmp/glorr_lake.png , /tmp/glorr_world.png , /tmp/glorr_desert.png , /tmp/glorr_jungle.png , /tmp/glorr_hell.png , /tmp/glorr_sizes.png');
+  console.log('截图已保存: /tmp/glorr_full.png , /tmp/glorr_drops.png , /tmp/glorr_bag.png , /tmp/glorr_talents.png , /tmp/glorr_craft.png , /tmp/glorr_settings.png , /tmp/glorr_settings_esc.png , /tmp/glorr_map.png , /tmp/glorr_lake.png , /tmp/glorr_world.png , /tmp/glorr_desert.png , /tmp/glorr_jungle.png , /tmp/glorr_hell.png , /tmp/glorr_portal_spin.png , /tmp/glorr_portal_black.png , /tmp/glorr_portal_open.png , /tmp/glorr_sizes.png');
   cdp.close();
   srv.close();
   chrome.kill('SIGKILL');
+  try { fs.rmSync(PROFILE, { recursive: true, force: true }); } catch { /* ignore */ }
   process.exit(0);
 }
 main().catch((e) => {

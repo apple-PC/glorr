@@ -17,7 +17,7 @@ html, body {
 /* 四层 Canvas:世界底图 / 实体 / 面板 / 提示。
    世界+实体在 game-surface 内;面板+提示移到外层,避开 HUD 的 z-index 上下文。 */
 #game-surface { position: fixed; inset: 0; }
-#game, #entityCanvas, #panelCanvas, #tooltipCanvas {
+#game, #entityCanvas, #panelCanvas, #tooltipCanvas, #portaltransition {
   position: fixed;
   inset: 0;
   display: block;
@@ -27,6 +27,8 @@ html, body {
 #entityCanvas { z-index: 1; }
 #panelCanvas { z-index: 4; }
 #tooltipCanvas { z-index: 5; }
+/* 传送黑圈在 HUD(z-index:10)之下,UI 按钮始终可见可点 */
+#portaltransition { z-index: 7; }
 
 /* 进入游戏:中心圆放大揭开,结束前遮住 HUD,结束后露出完整游戏界面 */
 #entryreveal {

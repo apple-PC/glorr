@@ -90,6 +90,16 @@ button { cursor: pointer; }
   border: 1px solid #d1d5db; border-radius: 3px; outline: none; background: #fff; color: #111827;
 }
 .dlg-input:focus { border-color: #2563eb; }
+.dlg-hint {
+  margin: 0 0 8px;
+  padding: 7px 9px;
+  border: 1px solid #bfdbfe;
+  border-radius: 3px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
 .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .dlg-actions .btn { min-width: 72px; }
 #dlg-msg { min-height: 0; margin: 0; }

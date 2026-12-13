@@ -117,7 +117,6 @@ function build(mapId = 'garden'): HTMLCanvasElement {
   const GARDEN_HALF = map.half;
   const LAKE = map.lake ?? { x: 0, y: 0, rx: 0, ry: 0 };
   const BOULDERS = map.boulders;
-  const PORTALS = map.portals;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(GARDEN_HALF * 2 * S);
   canvas.height = Math.round(GARDEN_HALF * 2 * S);
@@ -313,26 +312,7 @@ function build(mapId = 'garden'): HTMLCanvasElement {
     drawObstacle(ctx, toX(b.x), toY(b.y), toR(b.r), b.kind, b.tint);
   }
 
-  // ---------- 传送门 ----------
-  for (const p of PORTALS) {
-    const x = toX(p.x);
-    const y = toY(p.y);
-    const r = toR(20);
-    const pg = ctx.createRadialGradient(x, y, 0, x, y, r * 1.6);
-    pg.addColorStop(0, 'rgba(150,255,150,0.9)');
-    pg.addColorStop(0.6, 'rgba(70,210,90,0.7)');
-    pg.addColorStop(1, 'rgba(40,150,60,0)');
-    ctx.fillStyle = pg;
-    ctx.beginPath();
-    ctx.arc(x, y, r * 1.6, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(20,90,40,0.8)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, TAU);
-    ctx.stroke();
-  }
-
+  // 传送门不烘焙进底图:florr 风格白色半透明六边形需要在渲染层实时旋转。
   return canvas;
 }
 

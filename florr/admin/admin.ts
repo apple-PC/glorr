@@ -1,7 +1,7 @@
 // glorr 管理后台:管理员账号走 Supabase Auth,仅两个 uid 可登录;数据读写全部走 Supabase。
 import { loadConfig } from '@/cloud/cloud';
 import { getPetal, petalExists } from '@/data/petals';
-import { RARITY_COLORS, rarityName } from '@/data/rules';
+import { RARITY_COLORS, levelFromTotalXp, rarityName } from '@/data/rules';
 
 const $ = (id: string) => document.getElementById(id)!;
 const CLOUD = loadConfig();
@@ -19,7 +19,6 @@ interface CloudPetal {
 interface ProfileRow {
   id: string;
   display_name: string;
-  level: number;
   total_xp: number;
   play_seconds: number;
   kills: number;
@@ -45,6 +44,8 @@ interface DialogOptions {
   input?: string;
   inputType?: string;
   inputPlaceholder?: string;
+  /** 输入框下方的实时换算提示,仅在有输入框时显示 */
+  hint?: (value: string) => string;
   confirmText?: string;
   danger?: boolean;
   /** 返回错误字符串表示校验失败,不关闭对话框 */
@@ -53,13 +54,29 @@ interface DialogOptions {
 
 let dialogResolve: ((v: string | null) => void) | null = null;
 let dialogValidate: ((v: string) => string) | null = null;
+let dialogHint: ((v: string) => string) | null = null;
+
+function refreshDialogHint(): void {
+  const hint = $('dlg-hint');
+  if (!dialogHint) {
+    hint.classList.add('hidden');
+    hint.textContent = '';
+    return;
+  }
+  const value = ($('dlg-input') as HTMLInputElement).value;
+  hint.textContent = dialogHint(value);
+  hint.classList.remove('hidden');
+}
 
 function closeDialog(value: string | null): void {
   $('dialog-modal').classList.add('hidden');
   $('dlg-msg').textContent = '';
+  $('dlg-hint').classList.add('hidden');
+  $('dlg-hint').textContent = '';
   const r = dialogResolve;
   dialogResolve = null;
   dialogValidate = null;
+  dialogHint = null;
   r?.(value);
 }
 
@@ -75,12 +92,14 @@ function dialog(opt: DialogOptions): Promise<string | null> {
     input.value = opt.input ?? '';
     input.placeholder = opt.inputPlaceholder ?? '';
   }
+  dialogHint = withInput ? opt.hint ?? null : null;
   const ok = $('dlg-ok') as HTMLButtonElement;
   ok.textContent = opt.confirmText ?? '确定';
   ok.classList.toggle('primary', !opt.danger);
   ok.classList.toggle('danger', !!opt.danger);
   dialogValidate = opt.validate ?? null;
   $('dialog-modal').classList.remove('hidden');
+  refreshDialogHint();
   if (withInput) { input.focus(); input.select(); }
   return new Promise((resolve) => { dialogResolve = resolve; });
 }
@@ -100,6 +119,7 @@ $('dialog-modal').addEventListener('click', (e) => { if (e.target === $('dialog-
 ($('dlg-input') as HTMLInputElement).addEventListener('keydown', (e) => {
   if ((e as KeyboardEvent).key === 'Enter') ($('dlg-ok') as HTMLButtonElement).click();
 });
+($('dlg-input') as HTMLInputElement).addEventListener('input', refreshDialogHint);
 
 function fmtUptime(sec: number): string {
   if (!sec) return '0m';
@@ -244,7 +264,7 @@ function renderDonut(id: string, items: ChartItem[]): void {
 function levelBuckets(): ChartItem[] {
   const buckets = [0, 0, 0, 0, 0];
   for (const r of rows) {
-    const lv = Math.max(1, Math.round(Number(r.level) || 1));
+    const lv = levelFromTotalXp(Number(r.total_xp) || 0);
     buckets[lv <= 5 ? 0 : lv <= 10 ? 1 : lv <= 15 ? 2 : lv <= 20 ? 3 : 4]++;
   }
   return ['1-5', '6-10', '11-15', '16-20', '21+'].map((label, i) => ({ label, value: buckets[i] }));
@@ -455,7 +475,7 @@ async function loadRows(): Promise<void> {
   try {
     const data = await supa(
       'GET',
-      '/rest/v1/profiles?select=id,display_name,level,total_xp,play_seconds,kills,updated_at,save&order=total_xp.desc&limit=200',
+      '/rest/v1/profiles?select=id,display_name,total_xp,play_seconds,kills,updated_at,save&order=total_xp.desc&limit=200',
     ) as ProfileRow[];
     rows = Array.isArray(data) ? data : [];
     render();
@@ -565,13 +585,12 @@ function render(): void {
   for (const row of shown) {
     const tr = document.createElement('tr');
     tr.innerHTML =
-      `<td>${escapeHtml(row.display_name)}</td><td>${row.level}</td>` +
+      `<td>${escapeHtml(row.display_name)}</td><td>${levelFromTotalXp(Number(row.total_xp) || 0)}</td>` +
       `<td>${(Number(row.total_xp) || 0).toLocaleString('zh-CN')}</td>` +
       `<td>${fmtUptime(Number(row.play_seconds) || 0)}</td><td>${row.kills}</td>` +
       `<td>${fmtTime(row.updated_at)}</td>`;
     const td = document.createElement('td');
     addBtn(td, '背包', () => showInventory(row));
-    addBtn(td, '改等级', () => void editProfile(row, 'level', '等级', row.level));
     addBtn(td, '改经验', () => void editProfile(row, 'total_xp', '累计经验', row.total_xp));
     addBtn(td, '改时长', () => void editProfile(row, 'play_seconds', '游玩时长(秒)', row.play_seconds));
     addBtn(td, '改击杀', () => void editProfile(row, 'kills', '击杀数', row.kills));
@@ -592,7 +611,7 @@ function addBtn(parent: HTMLElement, label: string, fn: () => void, danger = fal
 
 async function editProfile(
   row: ProfileRow,
-  field: 'level' | 'total_xp' | 'play_seconds' | 'kills',
+  field: 'total_xp' | 'play_seconds' | 'kills',
   label: string,
   current: number,
 ): Promise<void> {
@@ -602,13 +621,21 @@ async function editProfile(
     input: String(current),
     inputType: 'number',
     confirmText: '保存',
+    hint: field === 'total_xp'
+      ? (v) => {
+        const xp = Number(v);
+        return Number.isFinite(xp)
+          ? `按经验曲线换算:当前输入对应等级 ${levelFromTotalXp(xp)}（等级不单独保存）`
+          : '按经验曲线换算:请输入有效经验值';
+      }
+      : undefined,
     validate: (v) => (/^-?\d+(\.\d+)?$/.test(v.trim()) ? '' : '请输入有效数字'),
   });
   if (input === null) return;
   const num = Math.max(0, Math.round(Number(input) || 0));
   try {
     const out = await supa('PATCH', `/rest/v1/profiles?id=eq.${encodeURIComponent(row.id)}`, {
-      [field]: field === 'level' ? Math.max(1, num) : num,
+      [field]: num,
       updated_at: new Date().toISOString(),
     });
     if (Array.isArray(out) && out.length === 0) throw new Error('没有权限修改该玩家');
@@ -622,14 +649,14 @@ async function editProfile(
 async function resetProfile(row: ProfileRow): Promise<void> {
   const ok = await dialog({
     title: '重置战绩',
-    text: `确定重置 ${row.display_name} 的战绩?\n等级、经验、时长、击杀将清零,此操作不可恢复。`,
+    text: `确定重置 ${row.display_name} 的战绩?\n经验、时长、击杀将清零,等级随经验回到 1 级,此操作不可恢复。`,
     confirmText: '确认重置',
     danger: true,
   });
   if (ok === null) return;
   try {
     const out = await supa('PATCH', `/rest/v1/profiles?id=eq.${encodeURIComponent(row.id)}`, {
-      level: 1, total_xp: 0, play_seconds: 0, kills: 0, updated_at: new Date().toISOString(),
+      total_xp: 0, play_seconds: 0, kills: 0, updated_at: new Date().toISOString(),
     });
     if (Array.isArray(out) && out.length === 0) throw new Error('没有权限修改该玩家');
     setMsg(`已重置 ${row.display_name}`, true);

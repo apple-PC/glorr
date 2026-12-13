@@ -4,7 +4,6 @@
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   display_name text not null unique,
-  level integer not null default 1,
   total_xp bigint not null default 0,
   play_seconds bigint not null default 0,
   kills integer not null default 0,

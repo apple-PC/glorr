@@ -1,6 +1,6 @@
 // 【装配层】只做组装:sim(唯一权威) + view(只读作画) + ui(只读 + 意图) + input
 // 重写契约:本文件不含任何玩法规则;规则一律在 sim/ 与 data/。
-import { INPUT_LATENCY, INPUT_LATENCY_MAX, INPUT_LATENCY_MIN, MAX_SLOTS, PLAYER, dropRarityFloor, mobRadius, rarityName } from '@/data/rules';
+import { INPUT_LATENCY, INPUT_LATENCY_MAX, INPUT_LATENCY_MIN, MAX_SLOTS, PLAYER, dropRarityFloor, levelFromTotalXp, mobRadius, rarityName } from '@/data/rules';
 import { MOBS } from '@/data/mobs';
 import { MOB_TRAITS } from '@/data/catalog';
 import { getPetal, orbitRadius, rotationSpeed } from '@/data/petals';
@@ -12,6 +12,7 @@ import { Input } from '@/input';
 import { LocalSim } from '@/sim/sim';
 import { Particles } from '@/view/particles';
 import { Renderer } from '@/view/renderer';
+import { PortalTransition } from '@/view/portalTransition';
 import { Sfx } from '@/view/audio';
 import { MenuBg } from '@/view/menu';
 import { Ui } from '@/ui/ui';
@@ -74,6 +75,10 @@ const particles = new Particles();
 const camera = new Camera(window.innerWidth, window.innerHeight);
 const input = new Input(canvas);
 const renderer = new Renderer(canvas);
+const portalTransition = new PortalTransition(
+  document.getElementById('portaltransition') as HTMLCanvasElement | null,
+  (to) => sim.switchMap(to),
+);
 const menuBg = new MenuBg(document.getElementById('menubg') as HTMLCanvasElement);
 const accountBg = new MenuBg(document.getElementById('accountbg') as HTMLCanvasElement);
 
@@ -102,6 +107,10 @@ const ui = new Ui(sim, {
 });
 
 sim.onMapChange = (_id, name) => ui.toast(t('map.enter', { name: mapName(_id, name) }));
+sim.onPortalEnter = (to, x, y) => {
+  sim.portalLocked = true;
+  portalTransition.start(to, x, y, self.ang);
+};
 
 // ---------------------------------------------------------------------------
 // 玩家设置:读档 → 应用到各子系统 → 绑定设置面板控件 → 持久化
@@ -624,6 +633,8 @@ function quitToMenu(): void {
   if (!running && document.getElementById('hud')!.classList.contains('hidden')) return;
   running = false;
   cancelEntryReveal();
+  portalTransition.cancel();
+  sim.portalLocked = false;
   renderer.clearDeathHead();
   void uploadStats(); // 退出前把经验/时长写入云端排行榜
   ui.hideHud();
@@ -706,6 +717,9 @@ function frame(): void {
   // 世界永远运行:原版没有暂停,ESC 只是设置窗
   sim.tick(dt);
   const s = sim.self;
+  const transitionWasActive = portalTransition.active;
+  if (s) portalTransition.update(dt, camera, s);
+  if (transitionWasActive && !portalTransition.active) sim.portalLocked = false;
   const selfEnt = sim.selfEnt();
   const chatFocused = ui.isChatFocused();
   const settingsOn = ui.anyModalOpen();
@@ -722,8 +736,8 @@ function frame(): void {
   inputAcc += dt;
   if (inputAcc >= 0.05 && s && !s.dead && !chatFocused) {
     inputAcc = 0;
-    if (settingsOn) {
-      // 设置窗打开时只把玩家输入归零:花朵停下,但怪物/弹丸/其他一切照常运行
+    if (settingsOn || portalTransition.active) {
+      // 设置窗/传送过场期间只把玩家输入归零:花朵停下,但世界照常运行
       sim.send({ t: 'in', x: 0, y: 0, expand: 0 });
     } else {
       const [dx, dy] = input.vector(self.x, self.y, camera);
@@ -754,6 +768,7 @@ function frame(): void {
   particles.update(dt);
   const selfView = {
     x: self.x, y: self.y, ang: self.ang, pointerAng: self.pointerAng, pointerLen: self.pointerLen, mapId: sim.mapId,
+    hideSelf: portalTransition.drawingSelf,
     hpPct: self.hpPct, invuln: self.invuln, slotAngles: self.slotAngles,
   };
   renderer.drawWorld(dpr, camera, selfView, now / 1000);
@@ -808,6 +823,7 @@ function hitFx(s: { slotList: ({ id: string; cdPct: number } | null)[] }, now: n
 
 function resize(): void {
   renderer.resize(dpr);
+  portalTransition.resize(dpr);
   camera.resize(window.innerWidth, window.innerHeight);
 }
 resize();
@@ -903,6 +919,7 @@ g.__map = {
     return out;
   },
   dropFloor: dropRarityFloor,
+  levelFromXp: (xp: number) => levelFromTotalXp(xp),
   ownWebDoesNotSlow(): boolean {
     const core = sim as unknown as {
       x: number; y: number; time: number; slowUntil: number;
@@ -919,6 +936,8 @@ g.__map = {
   maps: MAPS.map((m) => ({ id: m.id, name: m.name, half: m.half, portals: m.portals.length, zones: m.zones.length })),
   portals: MAPS.find((m) => m.id === 'garden')?.portals ?? [],
   switchMap: (id: string) => sim.switchMap(id),
+  get portalTransition() { return portalTransition.debugState; },
+  triggerPortal: (to: string, x: number, y: number) => portalTransition.start(to, x, y, self.ang),
   get pointerAng() { return self.pointerAng; },
   get pointerLen() { return self.pointerLen; },
   get pointerTip() {

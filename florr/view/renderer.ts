@@ -20,6 +20,8 @@ export interface SelfView {
   pointerLen: number;
   /** 当前地图 id */
   mapId: string;
+  /** 传送过场期间由过场画布单独绘制花朵,游戏层隐藏本体避免重影 */
+  hideSelf?: boolean;
   hpPct: number;
   invuln: boolean;
   slotAngles: number[];
@@ -234,6 +236,8 @@ export class Renderer {
 
     // 湖泊水波动画(叠加在底图湖面上)
     if (m.lake) this.drawLake(ctx, time);
+    // 传送门:florr 风格白色半透明六边形堆叠 + 白色微粒
+    this.drawPortals(ctx, time);
     // 分层刷怪区标签
     this.drawZoneLabels(ctx);
     // 传送门目的地标签(动态语言,不受底图缓存影响)
@@ -279,6 +283,58 @@ export class Renderer {
     ctx.font = '700 72px system-ui, sans-serif';
     for (const b of BIOMES) {
       ctx.fillText(localizedName(b.name, b.en), (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * florr 官方传送门外观:白色半透明六边形层叠旋转 + 白点飞散。
+   * 不烘焙进底图,保证六边形持续转动;半径保持较小,与玩家体型接近。
+   */
+  private drawPortals(ctx: CanvasRenderingContext2D, time: number): void {
+    const portals = mapData(this.currentMap).portals;
+    if (!portals.length) return;
+    ctx.save();
+    for (let pi = 0; pi < portals.length; pi++) {
+      const p = portals[pi];
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.globalCompositeOperation = 'screen';
+      const layers = [
+        { r: 22, alpha: 0.10, spin: 0.28, phase: 0 },
+        { r: 16, alpha: 0.16, spin: -0.44, phase: 0.55 },
+        { r: 11, alpha: 0.22, spin: 0.68, phase: 1.1 },
+      ];
+      for (const layer of layers) {
+        ctx.save();
+        ctx.rotate(layer.phase + time * layer.spin);
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * TAU - Math.PI / 6;
+          const x = Math.cos(a) * layer.r;
+          const y = Math.sin(a) * layer.r;
+          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = `rgba(255,255,255,${layer.alpha})`;
+        ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+        ctx.lineWidth = 1.4;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      // 白色微粒:从门心向外漂浮并淡出
+      for (let i = 0; i < 8; i++) {
+        const cycle = (time * 16 + i * 9 + pi * 5) % 26;
+        const d = 7 + cycle;
+        const a = i * 2.399 + pi * 1.3 + time * (0.5 + (i % 3) * 0.16);
+        ctx.globalAlpha = Math.max(0, 1 - cycle / 26) * 0.9;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * d, Math.sin(a) * d, 1.1 + (i % 2) * 0.5, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -495,11 +551,11 @@ export class Renderer {
 
     // 死亡时花瓣/箭头消失,头部留在原地倾斜;活着则照常绘制
     const dead = net.self?.dead === true;
-    if (!dead) {
+    if (!dead && !self.hideSelf) {
       drawDirectionArrow(ctx, self.x, self.y, self.pointerAng, self.pointerLen, 0.6);
       // 自己(最上层)
       this.drawPlayerWithPetals(ctx, self.x, self.y, self.ang, '', self.hpPct, net.self?.slotList ?? [], time, true, self.invuln ? 1 : 0, self.slotAngles, net.stanceScale());
-    } else {
+    } else if (dead) {
       this.drawDeathHead(ctx);
     }
   }

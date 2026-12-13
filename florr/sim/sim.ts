@@ -167,6 +167,10 @@ export class LocalSim implements GameConn {
   onAuthErr: ((reason: string) => void) | null = null;
   onFloat: ((x: number, y: number, text: string, color: string) => void) | null = null;
   onMapChange: ((id: string, name: string) => void) | null = null;
+  /** 进入传送门范围时交给表现层播放过场;过场到全黑时再由表现层调用 switchMap */
+  onPortalEnter: ((to: string, x: number, y: number) => void) | null = null;
+  /** 过场期间禁止再次触发传送 */
+  portalLocked = false;
 
   /** 当前地图 id(花园/沙漠/海洋/下水道/工厂) */
   mapId = 'garden';
@@ -339,14 +343,15 @@ export class LocalSim implements GameConn {
   }
 
   /** 用云端战绩覆盖本机进度;仅在登录成功并成功读取云端档案后调用 */
-  applyCloudStats(p: { level: number; totalXp: number; playSeconds: number; kills: number }): void {
-    const sameLevel = this.level === p.level;
-    const keepXp = sameLevel ? this.xp : 0;
-    this.level = Math.max(1, Math.floor(p.level));
-    this.totalXp = Math.max(0, Math.floor(p.totalXp));
+  applyCloudStats(p: { level?: number; totalXp: number; playSeconds: number; kills: number }): void {
+    // 等级不信任云端字段,始终由累计经验推导,避免跨设备/后台改档造成等级漂移
+    const totalXp = Math.max(0, Math.floor(p.totalXp));
+    const level = C.levelFromTotalXp(totalXp);
+    this.level = level;
+    this.totalXp = totalXp;
     this.playSeconds = Math.max(0, Math.floor(p.playSeconds));
     this.kills = Math.max(0, Math.floor(p.kills));
-    this.xp = Math.max(0, Math.min(keepXp, Math.max(0, C.xpForLevel(this.level) - 1)));
+    this.xp = C.xpWithinLevel(totalXp);
     this.updateSlots();
     this.hp = this.maxHp;
     this.dead = false;
@@ -458,20 +463,22 @@ export class LocalSim implements GameConn {
     this.stance += (this.stanceTarget - this.stance) * Math.min(1, 9 * dt);
     if (!this.dead) this.updatePlayer(dt);
     this.mapCooldown = Math.max(0, this.mapCooldown - dt);
-    if (!this.dead && this.mapCooldown <= 0) {
+    if (!this.dead && !this.portalLocked && this.mapCooldown <= 0) {
       const portals = mapData(this.mapId).portals;
-      let switched = false;
+      let entered = false;
       for (const p of portals) {
         if (!p.to) continue;
         const d = Math.hypot(this.x - p.x, this.y - p.y);
         // 只有“离开传送圈后再踩上去”才算主动传送,防止在出生/复活点反复弹回花园
-        if (d < 52 && this.portalArmed) {
-          this.switchMap(p.to);
-          switched = true;
+        if (d < 46 && this.portalArmed) {
+          this.portalArmed = false;
+          entered = true;
+          if (this.onPortalEnter) this.onPortalEnter(p.to, p.x, p.y);
+          else this.switchMap(p.to);
           break;
         }
       }
-      if (!switched) {
+      if (!entered) {
         // 迟滞 66px:彻底离开传送圈后才重新武装,在边缘抖动不会反复触发
         let clear = true;
         for (const p of portals) {

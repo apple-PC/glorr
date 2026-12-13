@@ -108,6 +108,44 @@ export function xpForLevel(lv: number): number {
   return Math.floor(PLAYER.xpBase * Math.pow(lv, PLAYER.xpPow));
 }
 
+/** 等级只由累计经验推导,云端不再保存等级字段 */
+export const MAX_LEVEL = 5000;
+let cumulativeXpTable: number[] | null = null;
+/** cumulativeXpTable[n] = 从 1 级升到 n 级所需的累计经验 */
+function cumulativeXp(): number[] {
+  if (cumulativeXpTable) return cumulativeXpTable;
+  const table = new Array<number>(MAX_LEVEL + 2).fill(0);
+  for (let lv = 1; lv <= MAX_LEVEL; lv++) {
+    table[lv + 1] = table[lv] + xpForLevel(lv);
+  }
+  cumulativeXpTable = table;
+  return table;
+}
+/** 升到指定等级所需的累计经验 */
+export function totalXpForLevel(level: number): number {
+  const lv = Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(level) || 1)));
+  return cumulativeXp()[lv];
+}
+/** 累计经验 → 等级(二进制查找,云端读取与后台换算共用同一套曲线) */
+export function levelFromTotalXp(totalXp: number): number {
+  const xp = Math.max(0, Math.floor(Number(totalXp) || 0));
+  const table = cumulativeXp();
+  let lo = 1;
+  let hi = MAX_LEVEL;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (table[mid] <= xp) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+/** 当前等级内已获得的经验(云端只存累计经验,用它还原本局 xp 条) */
+export function xpWithinLevel(totalXp: number): number {
+  const xp = Math.max(0, Math.floor(Number(totalXp) || 0));
+  const level = levelFromTotalXp(xp);
+  return Math.max(0, xp - totalXpForLevel(level));
+}
+
 // ---------- 世界/地图 ----------
 export const WORLD = {
   radius: 3200,

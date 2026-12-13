@@ -1,6 +1,8 @@
 // glorr 云端账户/排行榜适配层。
 // 支持 Supabase 与 Firebase 的公开 Web 配置;不把任何密钥写进源码。
 // 没有配置时所有函数明确返回未配置状态,UI 会提示用户,不会伪造云端数据。
+// 等级不落库:云端只保存累计经验,读取时用同一条曲线换算等级。
+import { levelFromTotalXp } from '@/data/rules';
 export type CloudProvider = 'none' | 'supabase' | 'firebase';
 
 export interface CloudConfig {
@@ -203,7 +205,6 @@ function fbFirestoreUrl(c: CloudConfig, path: string): string {
 function fbFields(p: ProfileStats & { name: string }): Record<string, unknown> {
   return {
     displayName: { stringValue: p.name },
-    level: { integerValue: String(Math.floor(p.level)) },
     totalXp: { integerValue: String(Math.floor(p.totalXp)) },
     playSeconds: { integerValue: String(Math.floor(p.playSeconds)) },
     kills: { integerValue: String(Math.floor(p.kills)) },
@@ -286,7 +287,6 @@ export async function syncStats(profile: ProfileStats, save?: CloudSave): Promis
       body: JSON.stringify({
         id: s.userId,
         display_name: s.name,
-        level: Math.floor(profile.level),
         total_xp: Math.floor(profile.totalXp),
         play_seconds: Math.floor(profile.playSeconds),
         kills: Math.floor(profile.kills),
@@ -354,7 +354,7 @@ export async function fetchProfile(): Promise<CloudProfile | null> {
   const s = loadSession();
   if (!s || s.provider !== c.provider) throw new Error('未登录云端账号');
   if (c.provider === 'supabase') {
-    const q = `/rest/v1/profiles?id=eq.${encodeURIComponent(s.userId)}&select=display_name,level,total_xp,play_seconds,kills,save`;
+    const q = `/rest/v1/profiles?id=eq.${encodeURIComponent(s.userId)}&select=display_name,total_xp,play_seconds,kills,save`;
     const r = await fetch(sbUrl(c, q), { headers: sbHeaders(c, s.accessToken) });
     const rows = await jsonOrThrow(r, '读取云端档案失败');
     if (!Array.isArray(rows) || rows.length === 0) return null;
@@ -370,10 +370,11 @@ export async function fetchProfile(): Promise<CloudProfile | null> {
         }
       } catch { /* 旧账号没有云端背包,按无存档处理 */ }
     }
+    const totalXp = Math.max(0, Number(o.total_xp ?? 0));
     return {
       name: String(o.display_name ?? s.name),
-      level: Math.max(1, Number(o.level ?? 1)),
-      totalXp: Math.max(0, Number(o.total_xp ?? 0)),
+      level: levelFromTotalXp(totalXp),
+      totalXp,
       playSeconds: Math.max(0, Number(o.play_seconds ?? 0)),
       kills: Math.max(0, Number(o.kills ?? 0)),
       save,
@@ -384,11 +385,12 @@ export async function fetchProfile(): Promise<CloudProfile | null> {
   });
   const j = await jsonOrThrow(r, '读取云端档案失败');
   const f = (j.fields ?? {}) as Record<string, Record<string, string>>;
-  if (!f.level) return null;
+  if (!f.totalXp) return null;
+  const totalXp = Math.max(0, Number(f.totalXp.integerValue ?? 0));
   return {
     name: f.displayName?.stringValue ?? s.name,
-    level: Math.max(1, Number(f.level.integerValue ?? 1)),
-    totalXp: Math.max(0, Number(f.totalXp?.integerValue ?? 0)),
+    level: levelFromTotalXp(totalXp),
+    totalXp,
     playSeconds: Math.max(0, Number(f.playSeconds?.integerValue ?? 0)),
     kills: Math.max(0, Number(f.kills?.integerValue ?? 0)),
     save: null,
@@ -402,17 +404,18 @@ export async function fetchLeaderboard(sort: BoardSort): Promise<LeaderRow[]> {
   if (c.provider === 'supabase') {
     // 排行榜是公开数据(RLS 允许 anon 读):只用 publishable key,绝不携带会话 token。
     // 会话 token 过期会返回 "JWT expired" 导致排行榜读取失败,这里从根上避免。
-    const q = `/rest/v1/profiles?select=id,display_name,level,total_xp,play_seconds,kills&order=${sort === 'totalXp' ? 'total_xp' : sort === 'playSeconds' ? 'play_seconds' : 'kills'}.desc&limit=20`;
+    const q = `/rest/v1/profiles?select=id,display_name,total_xp,play_seconds,kills&order=${sort === 'totalXp' ? 'total_xp' : sort === 'playSeconds' ? 'play_seconds' : 'kills'}.desc&limit=20`;
     const r = await fetch(sbUrl(c, q), { headers: sbHeaders(c) });
     const rows = await jsonOrThrow(r, '读取排行榜失败');
     if (!Array.isArray(rows)) return [];
     return rows.map((x) => {
       const o = x as Record<string, unknown>;
+      const totalXp = Number(o.total_xp ?? 0);
       return {
         uid: String(o.id ?? ''),
         name: String(o.display_name ?? '—'),
-        level: Number(o.level ?? 1),
-        totalXp: Number(o.total_xp ?? 0),
+        level: levelFromTotalXp(totalXp),
+        totalXp,
         playSeconds: Number(o.play_seconds ?? 0),
         kills: Number(o.kills ?? 0),
       };
@@ -425,11 +428,12 @@ export async function fetchLeaderboard(sort: BoardSort): Promise<LeaderRow[]> {
   const docs = Array.isArray(j.documents) ? j.documents as Record<string, unknown>[] : [];
   return docs.map((doc) => {
     const f = (doc.fields ?? {}) as Record<string, Record<string, string>>;
+    const totalXp = Number(f.totalXp?.integerValue ?? 0);
     return {
       uid: String(doc.name ?? '').split('/').pop() ?? '',
       name: f.displayName?.stringValue ?? '—',
-      level: Number(f.level?.integerValue ?? 1),
-      totalXp: Number(f.totalXp?.integerValue ?? 0),
+      level: levelFromTotalXp(totalXp),
+      totalXp,
       playSeconds: Number(f.playSeconds?.integerValue ?? 0),
       kills: Number(f.kills?.integerValue ?? 0),
     };

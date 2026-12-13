@@ -207,6 +207,18 @@ async function main(): Promise<void> {
     // 所有需要 token 的请求前都先续期
     const guardCount = (cloudSrc.match(/await ensureFreshSession\(\)/g) || []).length;
     allOk = check('读档/上传/邮箱请求前均校验 token', guardCount >= 3, `${guardCount} 处`) && allOk;
+    // 等级只由经验推导:云端不再写入/读取 level,后台只能改经验并实时换算
+    const rulesSrc = fs.readFileSync(path.resolve('florr/data/rules.ts'), 'utf8');
+    const adminSrc = fs.readFileSync(path.resolve('florr/admin/admin.ts'), 'utf8');
+    const adminHtml = fs.readFileSync(path.resolve('florr/admin/index.html'), 'utf8');
+    const noCloudLevel = cloudSrc.includes('levelFromTotalXp')
+      && cloudSrc.includes('select=display_name,total_xp')
+      && !/level:\s*Math\.floor\(profile\.level\)/.test(cloudSrc);
+    const xpDrivenLevel = rulesSrc.includes('levelFromTotalXp') && rulesSrc.includes('xpWithinLevel');
+    const adminXpOnly = adminSrc.includes('levelFromTotalXp') && !adminSrc.includes('改等级')
+      && !/field:\s*'level'/.test(adminSrc) && adminHtml.includes('id="dlg-hint"');
+    allOk = check('Supabase 不存等级,读取按累计经验换算', noCloudLevel && xpDrivenLevel) && allOk;
+    allOk = check('后台只能改经验且输入框下实时换算等级', adminXpOnly) && allOk;
 
     // 注册/登录按钮事件必须绑定(此前 bindAccount 从未调用导致点不动)
     const beforeTab = await cdp.eval(`document.getElementById('acc-go').textContent`);
@@ -329,6 +341,12 @@ async function main(): Promise<void> {
 
     const cloudStats = await cdp.eval(`window.__map.stats`) as { totalXp: number; playSeconds: number } | null;
     allOk = check('累计经验与游玩时长已统计', !!cloudStats && typeof cloudStats.totalXp === 'number' && typeof cloudStats.playSeconds === 'number', JSON.stringify(cloudStats)) && allOk;
+    const xpLevelCurve = await cdp.eval(`[0, 50, 500, 5000, 50000].map((xp) => window.__map.levelFromXp(xp))`) as number[] | null;
+    allOk = check('经验→等级换算单调递增',
+      Array.isArray(xpLevelCurve) && xpLevelCurve[0] === 1
+      && xpLevelCurve.every((lv, i) => i === 0 || lv >= xpLevelCurve[i - 1])
+      && (xpLevelCurve.at(-1) ?? 0) > xpLevelCurve[0],
+      JSON.stringify(xpLevelCurve)) && allOk;
     // 造一对不同的花瓣做交换:把背包首片装到主槽0,副槽0已有另一片
     const beforePair = slotInfo?.pairs[0] ?? [];
     if (beforePair[0] && beforePair[1] && beforePair[0] !== beforePair[1]) {
@@ -580,6 +598,38 @@ async function main(): Promise<void> {
       return ant ? Math.hypot(ant.x - 0, ant.y - 1500) < 600 : false;
     })()`) as boolean;
     allOk = check('蚂蚁地狱传送门紧邻出生点(易找到)', antPortalNear === true, String(antPortalNear)) && allOk;
+    // 传送门外观与过场:白六边形实时旋转;花朵螺旋收束 → 黑圈内收 → 切图 → 中心开口;HUD 不被遮
+    const portalSrc = fs.readFileSync(path.resolve('florr/view/renderer.ts'), 'utf8');
+    const portalLookOk = portalSrc.includes('drawPortals')
+      && /rgba\(255,255,255/.test(portalSrc) && /k < 6/.test(portalSrc) && /time \* layer\.spin/.test(portalSrc);
+    allOk = check('传送门改为 florr 白色半透明六边形旋转外观', portalLookOk) && allOk;
+    const portalLayers = await cdp.eval(`(() => {
+      const pt = document.getElementById('portaltransition');
+      const hud = document.getElementById('hud');
+      return {
+        canvas: !!pt,
+        z: pt ? Number(getComputedStyle(pt).zIndex) : -1,
+        hudZ: hud ? Number(getComputedStyle(hud).zIndex) : -1,
+        pointer: pt ? getComputedStyle(pt).pointerEvents : ''
+      };
+    })()`) as { canvas: boolean; z: number; hudZ: number; pointer: string } | null;
+    allOk = check('传送黑圈位于 HUD 之下且不拦截点击',
+      portalLayers?.canvas === true && portalLayers.z > 5 && portalLayers.z < portalLayers.hudZ && portalLayers.pointer === 'none',
+      JSON.stringify(portalLayers)) && allOk;
+    await cdp.eval(`(() => { window.__map.switchMap('garden'); window.__map.triggerPortal('ant_hell', 360, 1500); return true; })()`);
+    const transStart = await cdp.eval(`window.__map.portalTransition`) as { active: boolean; phase: string } | null;
+    await new Promise((r) => setTimeout(r, 350));
+    const transMid = await cdp.eval(`window.__map.portalTransition`) as { active: boolean; phase: string } | null;
+    const opened = await waitFor(cdp, `window.__map.portalTransition.phase === 'open'`, 6000);
+    const switchedByFx = await waitFor(cdp, `window.__map.mapId === 'ant_hell'`, 3000);
+    allOk = check('踩门后播放螺旋收束→黑圈→切图→中心开口过场',
+      transStart?.active === true && transStart.phase === 'spin'
+      && transMid?.active === true && transMid.phase === 'spin'
+      && opened === true && switchedByFx === true,
+      JSON.stringify({ transStart, transMid, opened, switchedByFx })) && allOk;
+    await new Promise((r) => setTimeout(r, 950));
+    const transDone = await cdp.eval(`window.__map.portalTransition.active`);
+    allOk = check('传送过场结束后自动清理画布', transDone === false, String(transDone)) && allOk;
     await cdp.eval(`window.__map.switchMap('desert')`);
     await new Promise((r) => setTimeout(r, 700));
     const desertInfo = (await cdp.eval(`({ id: window.__map.mapId, x: Math.round(window.__glorr.x), y: Math.round(window.__glorr.y), zone: document.getElementById('zonetext').textContent })`)) as { id: string; x: number; y: number; zone: string };
@@ -935,6 +985,27 @@ async function main(): Promise<void> {
     allOk = check('图表可收起与展开', toggleOk === true) && allOk;
     const invOk = await waitFor(cdp, `(() => { const b = [...document.querySelectorAll('#rows button')].find((x) => x.textContent === '背包'); if (!b) return false; b.click(); const ok = !document.getElementById('inventory-modal').classList.contains('hidden') && document.querySelectorAll('#inv-body .petal-chip').length > 0; document.getElementById('inv-close').click(); return ok; })()`, 8000);
     allOk = check('玩家背包视图可打开并显示花瓣', invOk === true) && allOk;
+    const expHint = await cdp.eval(`(function(){
+      const btns = [...document.querySelectorAll('#rows button')];
+      const hasLevelBtn = btns.some((b) => b.textContent === '改等级');
+      const b = btns.find((x) => x.textContent === '改经验');
+      if (!b) return { found: false, hasLevelBtn };
+      b.click();
+      const modal = document.getElementById('dialog-modal');
+      const opened = modal && !modal.classList.contains('hidden');
+      const hintEl = document.getElementById('dlg-hint');
+      const before = hintEl ? hintEl.textContent : '';
+      const input = document.getElementById('dlg-input');
+      if (input) { input.value = '50000'; input.dispatchEvent(new Event('input', { bubbles: true })); }
+      const after = hintEl ? hintEl.textContent : '';
+      document.getElementById('dlg-cancel')?.click();
+      return { found: true, hasLevelBtn, opened: !!opened, before, after };
+    })()`) as { found: boolean; hasLevelBtn: boolean; opened: boolean; before: string | null; after: string | null } | null;
+    allOk = check('后台只能改经验且输入时实时换算等级',
+      expHint?.found === true && expHint.hasLevelBtn === false && expHint.opened === true
+      && /等级\s*\d+/.test(expHint.before ?? '') && /等级\s*\d+/.test(expHint.after ?? '')
+      && expHint.before !== expHint.after,
+      JSON.stringify(expHint)) && allOk;
     const deleteGuard = await cdp.eval(`(function(){
       const b = [...document.querySelectorAll('#rows button')].find((x) => x.textContent === '删除');
       if (!b) return { found: false };
