@@ -263,7 +263,7 @@ async function uploadStats(quiet = false): Promise<void> {
     ui.refreshCloudStatus();
     if (!quiet) ui.toast(t('settings.syncOk'));
   } catch (e) {
-    if (!quiet) ui.toast(t('settings.syncFail', { msg: e instanceof Error ? e.message : String(e) }));
+    markSyncError(e instanceof Error ? e.message : String(e));
   }
 }
 
@@ -281,7 +281,7 @@ async function restoreCloudProfile(): Promise<void> {
     cloudReady = true;
   } catch (e) {
     cloudReady = false;
-    ui.toast(t('settings.syncFail', { msg: e instanceof Error ? e.message : String(e) }));
+    markSyncError(e instanceof Error ? e.message : String(e));
   }
 }
 
@@ -321,6 +321,17 @@ function renderLastUpload(): void {
   const d = new Date(lastUploadAt);
   const p = (n: number) => String(n).padStart(2, '0');
   el.textContent = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/** 同步失败时不再显示误导性的旧时间;节流提示,避免每 60 秒刷屏 */
+let lastSyncErrorAt = 0;
+function markSyncError(msg: string): void {
+  const el = document.getElementById('splastupload');
+  if (el) el.textContent = t('menu.syncPaused');
+  const now = Date.now();
+  if (now - lastSyncErrorAt < 30_000) return;
+  lastSyncErrorAt = now;
+  ui.toast(t('settings.syncFail', { msg }));
 }
 
 /** 背包/主副装备栏签名:变化后延迟上传到云端 */

@@ -204,6 +204,12 @@ async function main(): Promise<void> {
       && cloudSrc.includes('refreshToken') && cloudSrc.includes('ensureFreshSession')
       && cloudSrc.includes('expiresAt') && cloudSrc.includes('expires_in');
     allOk = check('云端会话支持 token 自动续期(防 JWT expired)', hasRefresh === true) && allOk;
+    // 旧会话缺少 expiresAt 时,必须从 JWT exp 判断过期,否则会一直用失效 token 静默上传失败
+    const hasJwtExpFallback = cloudSrc.includes('jwtExpiresAt') && cloudSrc.includes("token.split('.')[1]")
+      && cloudSrc.includes('expiresAt <= 0');
+    allOk = check('旧会话无 expiresAt 时按 JWT exp 判定并续期', hasJwtExpFallback === true) && allOk;
+    const mainSrc = fs.readFileSync(path.resolve('florr/main.ts'), 'utf8');
+    allOk = check('同步失败时“上次上传”不再停留在旧时间', mainSrc.includes('menu.syncPaused') && mainSrc.includes('markSyncError')) && allOk;
     // 所有需要 token 的请求前都先续期
     const guardCount = (cloudSrc.match(/await ensureFreshSession\(\)/g) || []).length;
     allOk = check('读档/上传/邮箱请求前均校验 token', guardCount >= 3, `${guardCount} 处`) && allOk;

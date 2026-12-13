@@ -226,6 +226,7 @@ const D: Record<string, Entry> = {
   'menu.ping': { zh: '帧率', en: 'FPS' },
   'menu.latency': { zh: '延迟', en: 'Latency' },
   'menu.lastUpload': { zh: '上次上传', en: 'Last upload' },
+  'menu.syncPaused': { zh: '需重新登录', en: 'Sign in to sync' },
   'menu.autoLogin': { zh: '自动登录', en: 'Auto sign-in' },
   'menu.autoCountdown': { zh: '{n} 秒后自动进入…', en: 'Entering in {n}s…' },
   'menu.autoCancel': { zh: '点任意处取消', en: 'Click anywhere to cancel' },

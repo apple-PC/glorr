@@ -110,14 +110,31 @@ function tokenInfo(j: Record<string, unknown>): { token: string; refresh: string
   return { token, refresh, expiresAt: Date.now() + secs * 1000 };
 }
 
+/** 从 JWT payload 读取 exp(秒),兼容旧会话缺少 expiresAt 字段的情况 */
+function jwtExpiresAt(token: string): number {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return 0;
+    const norm = part.replace(/-/g, '+').replace(/_/g, '/');
+    const json = JSON.parse(atob(norm.padEnd(Math.ceil(norm.length / 4) * 4, '='))) as { exp?: number };
+    return typeof json.exp === 'number' && json.exp > 0 ? json.exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /**
  * 确保会话 token 有效:剩余不足 60 秒或已过期时用 refresh_token 换新。
+ * 到期时间优先取会话字段,缺失时直接从 access token 的 JWT exp 读取,
+ * 避免旧会话被误判为“永不过期”而持续用失效 token 静默上传失败。
  * 返回是否仍持有可用会话(刷新失败且无法续期时返回 false,调用方应提示重新登录)。
  */
 export async function ensureFreshSession(): Promise<boolean> {
   const s = loadSession();
   if (!s || s.provider !== 'supabase') return !!s; // firebase 用长期 idToken,跳过
-  const nearExpiry = s.expiresAt ? Date.now() >= s.expiresAt - 60_000 : false;
+  const expiresAt = s.expiresAt && s.expiresAt > 0 ? s.expiresAt : jwtExpiresAt(s.accessToken);
+  // 无法解析到期时间时按已过期处理,宁可提示重新登录也不要静默失败
+  const nearExpiry = expiresAt <= 0 || Date.now() >= expiresAt - 60_000;
   if (!nearExpiry) return true;
   if (!s.refreshToken) return false; // 旧会话无刷新令牌,只能重新登录
   const c = loadConfig();
