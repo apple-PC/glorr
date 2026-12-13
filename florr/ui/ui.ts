@@ -12,6 +12,17 @@ import { applyI18n, lang, localizedName, onLangChange, t } from '@/i18n';
 import { fetchLeaderboard, isConfigured, type BoardSort } from '@/cloud/cloud';
 import { TALENTS } from '@/data/talents';
 
+/** 累计在线时长:超过 1 小时显示 h/m,否则显示 m/s,中英文通用 */
+function formatPlaytime(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
 export interface UiCallbacks {
   onEquip(uid: number, slot: number, row?: 'main' | 'sub'): void;
   onUnequip(slot: number, row?: 'main' | 'sub'): void;
@@ -1002,11 +1013,14 @@ export class Ui {
     return this.minimapZones;
   }
 
-  setStats(online: number, visits: number): void {
+  /** 右下统计:实时在线、累计在线时长(云端同步)、累计访问次数 */
+  setStats(online: number, visits: number, playSeconds = 0): void {
     const a = document.getElementById('statsonline');
     const b = document.getElementById('statsvisits');
+    const c = document.getElementById('statsplaytime');
     if (a) a.textContent = String(online);
     if (b) b.textContent = String(visits);
+    if (c) c.textContent = formatPlaytime(playSeconds);
   }
 
   setLatency(ms: number): void {

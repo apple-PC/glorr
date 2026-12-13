@@ -387,10 +387,23 @@ async function main(): Promise<void> {
     })()`) as { ok: boolean; reason?: string; beforeLen?: number; afterLen?: number } | null;
     allOk = check('背包内花瓣装备后立即更新', liveBag?.ok === true, JSON.stringify(liveBag)) && allOk;
 
-    // 访问统计器:实时在线(同源标签页心跳)+ 累计访问次数
+    // 统计面板:实时在线(同源标签页心跳)+ 累计在线时长(来自 sim.playSeconds)+ 累计访问次数
     const stats = (await cdp.eval(`window.__map.visitStats`)) as { online: number; visits: number } | undefined;
-    const statsText = await cdp.eval(`document.getElementById('statsonline').textContent + '/' + document.getElementById('statsvisits').textContent`);
-    allOk = check('访问统计器显示实时在线与累计访问', typeof stats?.online === 'number' && stats.online >= 1 && stats.visits >= 1 && statsText === `${stats.online}/${stats.visits}`, `${JSON.stringify(stats)} ${statsText}`) && allOk;
+    const gameStats = (await cdp.eval(`window.__map.stats`)) as { playSeconds: number } | null;
+    const statsText = (await cdp.eval(`({
+      online: document.getElementById('statsonline')?.textContent,
+      playtime: document.getElementById('statsplaytime')?.textContent,
+      visits: document.getElementById('statsvisits')?.textContent
+    })`)) as { online?: string; playtime?: string; visits?: string };
+    const total = Math.max(0, Math.floor(gameStats?.playSeconds ?? 0));
+    const hh = Math.floor(total / 3600);
+    const mm = Math.floor((total % 3600) / 60);
+    const ss = total % 60;
+    const expectTime = hh > 0 ? `${hh}h ${mm}m` : mm > 0 ? `${mm}m ${ss}s` : `${ss}s`;
+    allOk = check('统计面板显示实时在线、累计在线时长与访问次数',
+      typeof stats?.online === 'number' && stats.online >= 1 && stats.visits >= 1 &&
+      statsText.online === String(stats.online) && statsText.visits === String(stats.visits) && statsText.playtime === expectTime,
+      `${JSON.stringify(stats)} ${JSON.stringify(statsText)} 期望时长=${expectTime}`) && allOk;
 
     const panels = (await cdp.eval(`({
       bag: !!document.getElementById('invsearch') && !!document.getElementById('invgrid'),

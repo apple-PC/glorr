@@ -781,7 +781,7 @@ function frame(): void {
   if (minimapAcc >= 0.25) {
     minimapAcc = 0;
     ui.drawMinimapFrame(sim.mapId);
-    ui.setStats(visitStats.online, visitStats.visits);
+    ui.setStats(visitStats.online, visitStats.visits, s?.playSeconds ?? 0);
     const hpEl = document.getElementById('hptext');
     if (hpEl && s && s.maxHp > 0) hpEl.textContent = `${t('hud.hp')}${((s.hp / s.maxHp) * 100).toFixed(2)}%`;
     // 右下延迟面板显示等效 RTT(含轻微抖动),与注入的输入延迟一致
