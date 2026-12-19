@@ -781,6 +781,7 @@ function frame(): void {
     x: self.x, y: self.y, ang: self.ang, pointerAng: self.pointerAng, pointerLen: self.pointerLen, mapId: sim.mapId,
     hideSelf: portalTransition.drawingSelf,
     hpPct: self.hpPct, invuln: self.invuln, slotAngles: self.slotAngles,
+    stance: sim.stanceMood(),
   };
   renderer.drawWorld(dpr, camera, selfView, now / 1000);
   renderer.drawEntitiesLayer(dpr, camera, sim, selfView, now / 1000, particles);

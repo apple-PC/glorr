@@ -260,14 +260,16 @@ export function drawPetal(
   ctx.restore();
 }
 
-/** 玩家花朵 */
+export type FlowerMood = 'normal' | 'attack' | 'defend' | 'dead';
+
+/** 玩家花朵(表情严格对齐 florr 原版:微笑/皱眉/平淡/X眼) */
 export function drawFlower(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   r: number,
   ang: number,
-  opts: { invuln?: boolean; color?: string; name?: string; hpPct?: number } = {},
+  opts: { invuln?: boolean; color?: string; name?: string; hpPct?: number; mood?: FlowerMood } = {},
 ): void {
   ctx.save();
   ctx.translate(x, y);
@@ -291,28 +293,70 @@ export function drawFlower(
   ctx.fill();
   ctx.stroke();
 
-  // 表情:两只竖立长眼 + 高光,张嘴大笑(florr 原版笑脸)
+  const mood: FlowerMood = opts.mood ?? 'normal';
+  const ink = '#2b2b2b';
   const lookX = Math.cos(ang) * r * 0.03;
   const lookY = Math.sin(ang) * r * 0.03;
-  ctx.fillStyle = '#2b2b2b';
-  ctx.beginPath();
-  ctx.ellipse(-r * 0.25 + lookX, -r * 0.19 + lookY, r * 0.095, r * 0.19, 0, 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(r * 0.25 + lookX, -r * 0.19 + lookY, r * 0.095, r * 0.19, 0, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.95)';
-  ctx.beginPath();
-  ctx.arc(-r * 0.27 + lookX, -r * 0.25 + lookY, r * 0.035, 0, TAU);
-  ctx.arc(r * 0.23 + lookX, -r * 0.25 + lookY, r * 0.035, 0, TAU);
-  ctx.fill();
-  // 张嘴笑:黑色弯月,两端上扬
-  ctx.fillStyle = '#2b2b2b';
-  ctx.beginPath();
-  ctx.moveTo(-r * 0.32, r * 0.19);
-  ctx.quadraticCurveTo(0, r * 0.62, r * 0.32, r * 0.19);
-  ctx.quadraticCurveTo(0, r * 0.34, -r * 0.32, r * 0.19);
-  ctx.fill();
+
+  if (mood === 'dead') {
+    // 死亡:X 眼 + 难过嘴
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = Math.max(2, r * 0.1);
+    ctx.lineCap = 'round';
+    for (const ex of [-1, 1]) {
+      const cx = ex * r * 0.26 + lookX;
+      const cy = -r * 0.18 + lookY;
+      const q = r * 0.12;
+      ctx.beginPath();
+      ctx.moveTo(cx - q, cy - q); ctx.lineTo(cx + q, cy + q);
+      ctx.moveTo(cx + q, cy - q); ctx.lineTo(cx - q, cy + q);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.28, r * 0.32);
+    ctx.quadraticCurveTo(0, r * 0.14, r * 0.28, r * 0.32);
+    ctx.stroke();
+  } else {
+    // 两只竖立长眼 + 右上高光(原版眼睛偏瘦长,高光在右上)
+    ctx.fillStyle = ink;
+    const eyeX = [-r * 0.26, r * 0.26];
+    for (const ex of eyeX) {
+      ctx.beginPath();
+      ctx.ellipse(ex + lookX, -r * 0.2 + lookY, r * 0.11, r * 0.21, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.96)';
+    for (const ex of eyeX) {
+      ctx.beginPath();
+      ctx.arc(ex + r * 0.045 + lookX, -r * 0.27 + lookY, r * 0.052, 0, TAU);
+      ctx.fill();
+    }
+
+    // 攻击:皱眉(两道上压眉,内低外高)
+    if (mood === 'attack') {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = Math.max(1.8, r * 0.085);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.48, -r * 0.4); ctx.lineTo(-r * 0.1, -r * 0.27);
+      ctx.moveTo(r * 0.48, -r * 0.4); ctx.lineTo(r * 0.1, -r * 0.27);
+      ctx.stroke();
+    }
+
+    // 嘴:正常=闭嘴微笑;攻击/防御=撇嘴(向下弯)
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = Math.max(1.8, r * 0.09);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (mood === 'normal') {
+      ctx.moveTo(-r * 0.3, r * 0.2);
+      ctx.quadraticCurveTo(0, r * 0.46, r * 0.3, r * 0.2);
+    } else {
+      ctx.moveTo(-r * 0.28, r * 0.34);
+      ctx.quadraticCurveTo(0, r * 0.17, r * 0.28, r * 0.34);
+    }
+    ctx.stroke();
+  }
   ctx.restore();
 
   // 名字

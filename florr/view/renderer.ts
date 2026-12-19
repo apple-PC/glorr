@@ -25,6 +25,8 @@ export interface SelfView {
   hpPct: number;
   invuln: boolean;
   slotAngles: number[];
+  /** 姿态意图:攻击 1 / 防御 -1 / 普通 0,驱动花朵表情 */
+  stance?: -1 | 0 | 1;
 }
 
 export interface FloatText {
@@ -554,7 +556,8 @@ export class Renderer {
     if (!dead && !self.hideSelf) {
       drawDirectionArrow(ctx, self.x, self.y, self.pointerAng, self.pointerLen, 0.6);
       // 自己(最上层)
-      this.drawPlayerWithPetals(ctx, self.x, self.y, self.ang, '', self.hpPct, net.self?.slotList ?? [], time, true, self.invuln ? 1 : 0, self.slotAngles, net.stanceScale());
+      const mood = self.stance === 1 ? 'attack' : self.stance === -1 ? 'defend' : 'normal';
+      this.drawPlayerWithPetals(ctx, self.x, self.y, self.ang, '', self.hpPct, net.self?.slotList ?? [], time, true, self.invuln ? 1 : 0, self.slotAngles, net.stanceScale(), mood);
     } else if (dead) {
       this.drawDeathHead(ctx);
     }
@@ -569,7 +572,7 @@ export class Renderer {
     ctx.save();
     ctx.translate(fx.x, fx.y);
     ctx.rotate(ease * Math.PI / 4);
-    drawFlower(ctx, 0, 0, 18, fx.ang, { color: '#f0d064' });
+    drawFlower(ctx, 0, 0, 18, fx.ang, { color: '#f0d064', mood: 'dead' });
     ctx.restore();
   }
 
@@ -587,6 +590,7 @@ export class Renderer {
     invulnFlag: number,
     selfAngles?: number[],
     scale = 1,
+    mood: 'normal' | 'attack' | 'defend' | 'dead' = 'normal',
   ): void {
     const orbit = orbitRadius(slotList) * scale;
     const rot = rotationSpeed(slotList);
@@ -619,6 +623,7 @@ export class Renderer {
       invuln: invulnFlag > 0,
       name: name || undefined,
       hpPct,
+      mood,
     });
   }
 

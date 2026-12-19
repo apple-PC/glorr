@@ -212,7 +212,7 @@ export class LocalSim implements GameConn {
   talents: Record<string, number> = {};
   /** 姿态:+1 完全张开(攻击),0 常态,-1 完全收拢(防御) */
   private stance = 0;
-  private stanceTarget = 0;
+  private stanceTarget: -1 | 0 | 1 = 0;
   private inputX = 0;
   private inputY = 0;
   private time = 0;
@@ -322,6 +322,11 @@ export class LocalSim implements GameConn {
   /** 攻击/防御姿态:张开(+1)把花瓣甩出去,RMB 收拢(-1)把花瓣贴到花心挡伤害 */
   setStance(v: -1 | 0 | 1): void {
     this.stanceTarget = v;
+  }
+
+  /** 当前姿态意图:攻击 1 / 防御 -1 / 普通 0(供表情渲染) */
+  stanceMood(): -1 | 0 | 1 {
+    return this.stanceTarget;
   }
 
   /** 花瓣轨道半径缩放(渲染与判定共用同一系数) */

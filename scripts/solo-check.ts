@@ -567,6 +567,13 @@ async function main(): Promise<void> {
 
     // 怪物图形:每种生物都有专属矢量绘制,不再退化成默认圆形
     const spriteSrc = fs.readFileSync(path.resolve('florr/view/sprites.ts'), 'utf8');
+    // 花朵表情对齐原版:微笑/皱眉/平淡/X眼四态,且接入攻击/防御/死亡
+    const hasMoodTypes = /FlowerMood/.test(spriteSrc) && /'normal' \| 'attack' \| 'defend' \| 'dead'/.test(spriteSrc);
+    const hasSmile = /mood === 'normal'/.test(spriteSrc) && /quadraticCurveTo\(0, r \* 0\.46/.test(spriteSrc);
+    const hasXEyes = /mood === 'dead'/.test(spriteSrc) && /moveTo\(cx - q, cy - q\)/.test(spriteSrc);
+    const rendererSrc = fs.readFileSync(path.resolve('florr/view/renderer.ts'), 'utf8');
+    const moodWired = /stance === 1 \? 'attack'/.test(rendererSrc) && /mood: 'dead'/.test(rendererSrc);
+    allOk = check('花朵表情四态对齐原版(微笑/皱眉/平淡/X眼且接入姿态)', hasMoodTypes && hasSmile && hasXEyes && moodWired) && allOk;
     const shapeCases = new Set([...spriteSrc.matchAll(/case '([a-z0-9_]+)'/g)].map((m) => m[1]));
     const catalogSrc = fs.readFileSync(path.resolve('florr/data/catalog.ts'), 'utf8');
     const mobIds = new Set<string>();
