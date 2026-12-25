@@ -65,8 +65,9 @@ function collectFiles(): [string, string][] {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (skip(p)) continue;
-      if (e.isDirectory()) walk(p, remoteRoot);
-      else out.push([p, path.join(remoteRoot, e.name)]);
+      const remote = path.join(remoteRoot, e.name);
+      if (e.isDirectory()) walk(p, remote);
+      else out.push([p, remote]);
     }
   };
   for (const r of roots) if (fs.existsSync(r)) walk(r);

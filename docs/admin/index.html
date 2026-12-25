@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>glorr 管理后台</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%2360a5fa'/><circle cx='16' cy='6' r='5' fill='%233b82f6'/><circle cx='16' cy='26' r='5' fill='%233b82f6'/><circle cx='6' cy='16' r='5' fill='%233b82f6'/><circle cx='26' cy='16' r='5' fill='%233b82f6'/></svg>" />
+  <script type="module" crossorigin src="../assets/admin-C3Pgu-Yg.js"></script>
+  <link rel="modulepreload" crossorigin href="../assets/cloud-mmhj2fYa.js">
+  <link rel="stylesheet" crossorigin href="../assets/admin-C8zjmIPR.css">
+</head>
+<body>
+  <div id="loginview">
+    <form id="loginform" class="loginbox">
+      <div class="logo">glorr</div>
+      <div class="sub">管理后台</div>
+      <input id="admin-user" placeholder="管理员账号" autocomplete="username" />
+      <input id="admin-pass" type="password" placeholder="密码" autocomplete="current-password" />
+      <div id="login-msg" class="msg"></div>
+      <button class="primary" type="submit">登录</button>
+    </form>
+  </div>
+
+  <div id="dashview" class="hidden">
+    <div class="topbar">
+      <span class="title">glorr 管理后台</span>
+      <span id="who" class="who"></span>
+      <button id="view-pass" class="btn">查看密码</button>
+      <button id="change-pass" class="btn">修改密码</button>
+      <button id="logout" class="btn">退出</button>
+    </div>
+
+    <div class="stats">
+      <div><b id="st-players">0</b><span>玩家</span></div>
+      <div><b id="st-xp">0</b><span>累计经验</span></div>
+      <div><b id="st-time">0m</b><span>累计游玩</span></div>
+      <div><b id="st-kills">0</b><span>累计击杀</span></div>
+    </div>
+
+    <div class="section-head">
+      <span>数据概览 <small>基于全部玩家，不受搜索影响</small></span>
+      <button id="toggle-charts" class="btn">收起图表</button>
+    </div>
+    <div id="charts" class="charts">
+      <section class="chart-card">
+        <h3>等级分布</h3>
+        <div id="chart-level" class="chart"></div>
+      </section>
+      <section class="chart-card">
+        <h3>最后活跃</h3>
+        <div id="chart-active" class="chart"></div>
+      </section>
+      <section class="chart-card">
+        <h3>经验排行 Top 5</h3>
+        <div id="chart-xp" class="chart"></div>
+      </section>
+      <section class="chart-card">
+        <h3>击杀排行 Top 5</h3>
+        <div id="chart-kills" class="chart"></div>
+      </section>
+      <section class="chart-card wide">
+        <h3>游玩时长分布</h3>
+        <div id="chart-time" class="chart"></div>
+      </section>
+    </div>
+
+    <div class="panel">
+      <div class="tools">
+        <input id="search" maxlength="24" placeholder="搜索玩家名称" />
+        <button id="refresh" class="btn">刷新</button>
+      </div>
+      <div id="msg" class="msg"></div>
+      <div class="tablewrap">
+        <table class="tbl">
+          <thead><tr><th>玩家</th><th>等级</th><th>累计经验</th><th>游玩时长</th><th>击杀</th><th>更新时间</th><th>操作</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="inventory-modal" class="modal hidden">
+    <div class="modalbox">
+      <div class="modalhead"><b id="inv-title">玩家背包</b><button id="inv-close" class="btn">关闭</button></div>
+      <div id="inv-body" class="modalbody"></div>
+    </div>
+  </div>
+
+  <!-- 自建通用对话框(替代浏览器原生 prompt/confirm) -->
+  <div id="dialog-modal" class="modal hidden">
+    <div class="modalbox dialogbox">
+      <div class="modalhead"><b id="dlg-title">提示</b><button id="dlg-x" class="btn">✕</button></div>
+      <div class="modalbody">
+        <div id="dlg-text" class="dlg-text"></div>
+        <input id="dlg-input" class="dlg-input hidden" />
+        <div id="dlg-hint" class="dlg-hint hidden"></div>
+        <div id="dlg-msg" class="msg"></div>
+        <div class="dlg-actions">
+          <button id="dlg-cancel" class="btn">取消</button>
+          <button id="dlg-ok" class="btn primary">确定</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
