@@ -72,8 +72,9 @@ function collectFiles(): [string, string][] {
   };
   for (const r of roots) if (fs.existsSync(r)) walk(r);
   for (const f of rootFiles) if (fs.existsSync(f) && !skip(f)) out.push([f, f]);
-  // 原版还原客户端:直接部署到 /glorr/classic/,不进 Vite 构建(避免 emptyOutDir 清空)
+  // 原版还原客户端:直接部署到 /glorr/classic/ 与 /glorr/online/,不进 Vite 构建(避免 emptyOutDir 清空)
   if (fs.existsSync('classic')) walk('classic', 'docs/classic');
+  if (fs.existsSync('online')) walk('online', 'docs/online');
   return out;
 }
 

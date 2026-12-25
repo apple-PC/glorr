@@ -1,0 +1,18 @@
+{
+ "client.wasm": {
+  "parts": [
+   "chunks/client.wasm.p00",
+   "chunks/client.wasm.p01",
+   "chunks/client.wasm.p02",
+   "chunks/client.wasm.p03",
+   "chunks/client.wasm.p04",
+   "chunks/client.wasm.p05",
+   "chunks/client.wasm.p06",
+   "chunks/client.wasm.p07",
+   "chunks/client.wasm.p08",
+   "chunks/client.wasm.p09"
+  ],
+  "size": 10085026,
+  "sha256": "13772ed20e5b72afa1d60b04278435ec10ab8f701307e3a19c3992530717aa58"
+ }
+}
