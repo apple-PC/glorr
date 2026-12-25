@@ -5,13 +5,13 @@
   'use strict';
   const PREFIX = new URL('.', location.href).pathname;
   const MANIFEST = PREFIX + 'chunks/manifest.json';
-  const CACHE_NAME = 'glorr-classic-assets-v1';
+  const CACHE_NAME = 'glorr-online-assets-v1';
   const CONCURRENCY = 12;
   const nativeFetch = window.fetch.bind(window);
   const NativeXHR = window.XMLHttpRequest;
 
-  const TOTAL_BYTES = { 'client.wasm': 10085026, 'world/world.data': 14204437, 'world/world.wasm': 2274061 };
-  const MIME = { 'client.wasm': 'application/wasm', 'world/world.data': 'application/octet-stream', 'world/world.wasm': 'application/wasm' };
+  const TOTAL_BYTES = { 'client.wasm': 10085026 };
+  const MIME = { 'client.wasm': 'application/wasm' };
   let manifestPromise = null;
   let activeMeta = null;
   const inflight = new Map();
