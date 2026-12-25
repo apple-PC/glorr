@@ -6,9 +6,9 @@
   <title>glorr — 社区共创花瓣对战</title>
   <meta name="description" content="glorr:开源社区共创的 Florr 式多人实时花瓣对战游戏" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='7' fill='%23ffd94d'/><circle cx='16' cy='6' r='5' fill='%23ff8fb3'/><circle cx='16' cy='26' r='5' fill='%23ff8fb3'/><circle cx='6' cy='16' r='5' fill='%23ff8fb3'/><circle cx='26' cy='16' r='5' fill='%23ff8fb3'/></svg>" />
-  <script type="module" crossorigin src="./assets/index-Cb9E7Qjr.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/cloud-Bsdddkv9.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-B4w8SWfu.css">
+  <script type="module" crossorigin src="./assets/index-B1qpnWY_.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/cloud-BYM5iy1Z.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-B932H6Ko.css">
 </head>
 <body>
   <div id="game-surface" aria-label="游戏画面">
@@ -214,6 +214,33 @@
     </div>
   </div>
 
+  <!-- ============ 游戏选择(启动首页) ============ -->
+  <div id="gatescreen">
+    <canvas id="gatebg"></canvas>
+    <div id="gatecenter">
+      <div id="gatelogo">glorr</div>
+      <div id="gatesub" data-i18n="gate.subtitle">选择要游玩的版本</div>
+      <div id="gatecards">
+        <button class="gatecard custom" id="gate-custom" type="button">
+          <span class="gatebadge" data-i18n="gate.customBadge">自创版</span>
+          <b data-i18n="gate.customTitle">glorr 社区版</b>
+          <span class="gatedesc" data-i18n="gate.customDesc">账号云同步 · 背包 · 排行榜 · 好友私聊</span>
+        </button>
+        <a class="gatecard online" href="./online/" data-i18n-title="gate.onlineTitle">
+          <span class="gatebadge" data-i18n="gate.onlineBadge">在线</span>
+          <b data-i18n="gate.onlineTitle">在线多人</b>
+          <span class="gatedesc" data-i18n="gate.onlineDesc">原版客户端 · 与在线服务器玩家组队</span>
+        </a>
+        <a class="gatecard classic" href="./classic/" data-i18n-title="gate.classicTitle">
+          <span class="gatebadge" data-i18n="gate.classicBadge">离线</span>
+          <b data-i18n="gate.classicTitle">原版离线</b>
+          <span class="gatedesc" data-i18n="gate.classicDesc">原版客户端 · 本地世界,无需联网</span>
+        </a>
+      </div>
+      <div id="gatefoot">Made by apple-PC · <a href="https://github.com/apple-PC/glorr" target="_blank" rel="noopener">GitHub</a></div>
+    </div>
+  </div>
+
   <!-- ============ 账号(登录/注册) ============ -->
   <div id="accountscreen" class="hidden">
     <canvas id="accountbg"></canvas>
@@ -238,10 +265,6 @@
           <button id="guest-bind" type="button" class="guestinherit-btn" data-i18n="account.guestBind">绑定已有账号</button>
           <button id="guest-signup" type="button" class="guestinherit-btn primary" data-i18n="account.guestSignup">注册新账号继承</button>
         </div>
-      </div>
-      <div class="accversions">
-        <a class="vbtn classic" href="./classic/" data-i18n="menu.entryClassic" data-i18n-title="menu.entryClassicTip">原版离线</a>
-        <a class="vbtn online" href="./online/" data-i18n="menu.entryOnline" data-i18n-title="menu.entryOnlineTip">在线多人</a>
       </div>
     </div>
   </div>

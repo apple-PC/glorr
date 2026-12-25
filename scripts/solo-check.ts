@@ -187,13 +187,18 @@ async function main(): Promise<void> {
   let allOk = true;
   try {
     console.log(`\n[solo-check] 页面 ${PAGE}`);
-    // 启动先进登录页:无本地会话时显示 accountscreen,不直接进菜单
-    const loginShown = await waitFor(cdp, `!document.getElementById('accountscreen').classList.contains('hidden')`, 10000);
-    allOk = check('启动进入登录页(未登录不进游戏)', loginShown === true) && allOk;
+    // 启动先进游戏选择页:选自创版后才显示登录页
+    const gateShown = await waitFor(cdp, `!document.getElementById('gatescreen').classList.contains('hidden')`, 10000);
+    allOk = check('启动先显示游戏选择页', gateShown === true) && allOk;
+    const loginHiddenAtBoot = await cdp.eval(`document.getElementById('accountscreen').classList.contains('hidden')`);
+    allOk = check('选择阶段登录页隐藏', loginHiddenAtBoot === true) && allOk;
     const menuHiddenAtBoot = await cdp.eval(`document.getElementById('menuscreen').classList.contains('hidden')`);
     allOk = check('启动时主菜单隐藏', menuHiddenAtBoot === true) && allOk;
     const hudHiddenAtBoot = await cdp.eval(`document.getElementById('hud').classList.contains('hidden')`);
-    allOk = check('登录阶段 HUD 不显示(无闪现)', hudHiddenAtBoot === true) && allOk;
+    allOk = check('选择/登录阶段 HUD 不显示(无闪现)', hudHiddenAtBoot === true) && allOk;
+    await cdp.eval(`document.getElementById('gate-custom').click()`);
+    const loginShown = await waitFor(cdp, `!document.getElementById('accountscreen').classList.contains('hidden')`, 10000);
+    allOk = check('选择自创版后进入登录页(未登录不进游戏)', loginShown === true) && allOk;
     const autoBox = await cdp.eval(`!!document.getElementById('autologin') && !!document.getElementById('accautocount')`);
     allOk = check('登录页存在自动登录勾选与倒计时区', autoBox === true) && allOk;
     const lastUploadRow = await cdp.eval(`!!document.getElementById('splastupload')`);

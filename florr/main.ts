@@ -81,6 +81,7 @@ const portalTransition = new PortalTransition(
 );
 const menuBg = new MenuBg(document.getElementById('menubg') as HTMLCanvasElement);
 const accountBg = new MenuBg(document.getElementById('accountbg') as HTMLCanvasElement);
+const gateBg = new MenuBg(document.getElementById('gatebg') as HTMLCanvasElement);
 
 sim.onFloat = (x, y, text, color) => renderer.addFloat(x, y, text, color);
 
@@ -474,19 +475,45 @@ function bindAutoLogin(): void {
   document.getElementById('accountscreen')?.addEventListener('keydown', cancelAuto);
 }
 
-window.setTimeout(() => {
-  ui.hideLoading();
+/** 启动首页:先选游戏版本,再决定是否进入自创版登录页 */
+function showGate(): void {
+  document.getElementById('gatescreen')?.classList.remove('hidden');
+  document.getElementById('accountscreen')?.classList.add('hidden');
+  document.getElementById('menuscreen')?.classList.add('hidden');
+  gateBg.setPetals(START_SHOWCASE);
+  gateBg.start();
+  accountBg.stop();
+  menuBg.stop();
+}
+
+function hideGate(): void {
+  document.getElementById('gatescreen')?.classList.add('hidden');
+  gateBg.stop();
+}
+
+/** 选择自创版:进入账号登录页;自动登录倒计时在此启动 */
+function enterCustom(): void {
+  hideGate();
   sfx.ensure();
-  renderLastUpload();
-  // 登录页每次显示;只有已保存会话 + 勾选自动登录才倒计时后自动进入
   ui.showAccount();
+  accountBg.setPetals(START_SHOWCASE);
+  accountBg.start();
   const guest = localGuestLevel();
   if (guest > 0) ui.showGuestInherit(guest);
   bindAutoLogin();
   scheduleAutoLogin();
+}
+
+document.getElementById('gate-custom')?.addEventListener('click', enterCustom);
+
+window.setTimeout(() => {
+  ui.hideLoading();
+  sfx.ensure();
+  renderLastUpload();
+  showGate();
 }, 500);
 
-window.addEventListener('resize', () => { menuBg.resize(); accountBg.resize(); resize(); });
+window.addEventListener('resize', () => { menuBg.resize(); accountBg.resize(); gateBg.resize(); resize(); });
 
 function refreshMenuLabels(): void {
   readyBtn.textContent = startMap ? t('common.ready') : t('common.readySelect');
@@ -508,6 +535,7 @@ function resetMapSelection(): void {
 }
 
 function enterMenu(): void {
+  hideGate();
   ui.hideSettings();
   ui.closeLeaderboard();
   ui.hideAccount();

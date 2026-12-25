@@ -1655,3 +1655,49 @@ html,body{
 .vbtn.classic{background:#5f8ec9;}
 .vbtn.online{background:#d4923c;}
 #menuhint{margin-top:10px;}
+
+/* 启动游戏选择页:自创版 / 在线多人 / 原版离线 */
+#gatescreen{position:fixed;inset:0;z-index:72;overflow:hidden;}
+#gatebg{position:absolute;inset:0;width:100%;height:100%;}
+#gatecenter{
+  position:relative;z-index:2;height:100%;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:12px;padding:16px;
+}
+#gatelogo{
+  color:#fff;font-size:70px;font-weight:900;letter-spacing:1px;line-height:1;
+  text-shadow:-3px -3px 0 #000,3px -3px 0 #000,-3px 3px 0 #000,3px 3px 0 #000,
+    0 -3px 0 #000,0 3px 0 #000,-3px 0 0 #000,3px 0 0 #000,0 7px 12px rgba(0,0,0,.28);
+}
+#gatesub{
+  font-size:14px;font-weight:900;color:#fff;letter-spacing:.5px;
+  text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000;
+}
+#gatecards{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:8px;}
+.gatecard{
+  width:224px;min-height:132px;padding:14px 14px 16px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;
+  border:3px solid var(--o-ink,rgba(28,32,36,.82));border-radius:8px;
+  box-shadow:inset 0 3px 0 rgba(255,255,255,.32),0 4px 0 rgba(0,0,0,.3);
+  color:#fff;font-family:inherit;text-decoration:none;cursor:pointer;text-align:center;
+  transition:transform .1s,filter .12s;
+}
+.gatecard:hover{transform:translateY(-3px);filter:brightness(1.1);}
+.gatecard:active{transform:translateY(1px);}
+.gatecard.custom{background:#62c24a;}
+.gatecard.online{background:#4d8fd6;}
+.gatecard.classic{background:#d4923c;}
+.gatebadge{
+  background:rgba(14,26,16,.78);border:2px solid rgba(255,255,255,.55);border-radius:999px;
+  padding:2px 12px;font-size:11px;font-weight:900;letter-spacing:.5px;
+}
+.gatecard b{
+  font-size:19px;font-weight:900;
+  text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000;
+}
+.gatedesc{font-size:11.5px;line-height:1.5;color:rgba(255,255,255,.94);text-shadow:0 1px 2px rgba(0,0,0,.6);}
+#gatefoot{font-size:10px;color:rgba(255,255,255,.75);margin-top:8px;text-shadow:0 1px 2px rgba(0,0,0,.5);}
+#gatefoot a{color:#d8f0d8;}
+@media(max-width:720px){
+  #gatecards{flex-direction:column;align-items:center;}
+  .gatecard{width:min(280px,86vw);min-height:104px;}
+}

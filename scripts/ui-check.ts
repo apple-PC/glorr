@@ -140,7 +140,10 @@ async function main(): Promise<void> {
   let allOk = true;
   try {
     console.log(`\n[ui-check] 页面 ${PAGE}`);
-    // 1. 加载与账号屏
+    // 1. 加载、游戏选择页与账号屏
+    const gateVisible = await waitFor(cdp, `!document.getElementById('gatescreen').classList.contains('hidden')`, 8000, '游戏选择页未出现');
+    allOk = check('游戏选择页正常显示', gateVisible === true) && allOk;
+    await cdp.eval(`document.getElementById('gate-custom').click()`);
     const accountVisible = await waitFor(cdp, `!document.getElementById('accountscreen').classList.contains('hidden')`, 8000, '账号屏未出现');
     allOk = check('账号屏正常显示', accountVisible === true) && allOk;
     const loadingHidden = await cdp.eval(`document.getElementById('loadingscreen').classList.contains('hidden')`);
