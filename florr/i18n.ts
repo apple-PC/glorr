@@ -232,6 +232,10 @@ const D: Record<string, Entry> = {
   'menu.autoCancel': { zh: '点任意处取消', en: 'Click anywhere to cancel' },
   'menu.copyright': { zh: '© 2026 M28 Games · glorr community', en: '© 2026 M28 Games · glorr community' },
   'menu.selectMap': { zh: '先选择地图,再点击准备', en: 'Choose a map, then click Ready' },
+  'menu.entryClassic': { zh: '原版离线', en: 'Classic Offline' },
+  'menu.entryClassicTip': { zh: '进入原版客户端离线还原版', en: 'Open the original offline client' },
+  'menu.entryOnline': { zh: '在线多人', en: 'Online Multiplayer' },
+  'menu.entryOnlineTip': { zh: '进入原版客户端在线多人版', en: 'Open the original online multiplayer client' },
   'menu.mapSelected': { zh: '已选择:{map}', en: 'Selected: {map}' },
   'menu.quitToast': { zh: '已退出游戏,请选择地图', en: 'Game exited. Choose a map.' },
   'menu.guestRisk': {
