@@ -24,9 +24,21 @@ function gh(method: string, apiPath: string, body?: unknown): Record<string, any
   const hdrPath = `/tmp/glorr_gh_${process.pid}_${Date.now()}.hdr`;
   fs.writeFileSync(hdrPath, `Authorization: Bearer ${token}\nAccept: application/vnd.github+json\nContent-Type: application/json\n`);
   const args = ['-sS', '-w', '\n__HTTP__%{http_code}', '-X', method, '-H', `@${hdrPath}`, `${API}${apiPath}`];
-  if (body !== undefined) args.push('-d', JSON.stringify(body));
-  const r = spawnSync('curl', args, { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 });
+  let bodyPath = '';
+  if (body !== undefined) {
+    const payload = JSON.stringify(body);
+    // macOS ARG_MAX 约 1MB,大 blob 必须从文件读取,否则 curl 参数过长失败
+    if (payload.length > 256 * 1024) {
+      bodyPath = `/tmp/glorr_gh_body_${process.pid}_${Date.now()}.json`;
+      fs.writeFileSync(bodyPath, payload);
+      args.push('-d', `@${bodyPath}`);
+    } else {
+      args.push('-d', payload);
+    }
+  }
+  const r = spawnSync('curl', args, { encoding: 'utf-8', maxBuffer: 128 * 1024 * 1024 });
   fs.rmSync(hdrPath, { force: true });
+  if (bodyPath) fs.rmSync(bodyPath, { force: true });
   if (r.error || r.status !== 0) throw new Error(`curl ${method} ${apiPath} 失败: ${r.stderr || r.error?.message}`);
   const out = r.stdout;
   const idx = out.lastIndexOf('\n__HTTP__');
@@ -38,7 +50,8 @@ function gh(method: string, apiPath: string, body?: unknown): Record<string, any
 }
 
 // ---------- 收集要部署的文件 ----------
-function collectFiles(): string[] {
+// 返回 [本地路径, Pages 仓库路径];classic/ 下的原版还原客户端映射到 docs/classic/
+function collectFiles(): [string, string][] {
   // florr/ 是重写后的唯一源码根;src/ 暂留作参照(A 阶段验证通过后再删)
   const roots = ['florr', 'docs', 'scripts', 'src'];
   const rootFiles = [
@@ -47,17 +60,19 @@ function collectFiles(): string[] {
     'fly.toml', 'render.yaml', 'context.md', '.dockerignore',
   ];
   const skip = (p: string) => /(^|\/)(node_modules|\.git|\.workbuddy)(\/|$)/.test(p) || /\.pat$/.test(p) || /\.log$/.test(p) || /(^|\/)dist(\/|$)/.test(p);
-  const out: string[] = [];
-  const walk = (dir: string) => {
+  const out: [string, string][] = [];
+  const walk = (dir: string, remoteRoot = dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (skip(p)) continue;
-      if (e.isDirectory()) walk(p);
-      else out.push(p);
+      if (e.isDirectory()) walk(p, remoteRoot);
+      else out.push([p, path.join(remoteRoot, e.name)]);
     }
   };
   for (const r of roots) if (fs.existsSync(r)) walk(r);
-  for (const f of rootFiles) if (fs.existsSync(f) && !skip(f)) out.push(f);
+  for (const f of rootFiles) if (fs.existsSync(f) && !skip(f)) out.push([f, f]);
+  // 原版还原客户端:直接部署到 /glorr/classic/,不进 Vite 构建(避免 emptyOutDir 清空)
+  if (fs.existsSync('classic')) walk('classic', 'docs/classic');
   return out;
 }
 
@@ -80,10 +95,10 @@ function main(): void {
 
   // 3. 建 blob
   const tree: { path: string; mode: string; type: string; sha: string }[] = [];
-  for (const f of files) {
-    const b64 = fs.readFileSync(f).toString('base64');
+  for (const [local, remote] of files) {
+    const b64 = fs.readFileSync(local).toString('base64');
     const blob = gh('POST', `/repos/${REPO}/git/blobs`, { content: b64, encoding: 'base64' }) as { sha: string };
-    tree.push({ path: f, mode: '100644', type: 'blob', sha: blob.sha });
+    tree.push({ path: remote, mode: '100644', type: 'blob', sha: blob.sha });
   }
   console.log(`[deploy] 已创建 ${tree.length} 个 blob`);
 
