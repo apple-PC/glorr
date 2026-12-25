@@ -1,0 +1,47 @@
+{
+ "client.wasm": {
+  "parts": [
+   "chunks/client.wasm.p00",
+   "chunks/client.wasm.p01",
+   "chunks/client.wasm.p02",
+   "chunks/client.wasm.p03",
+   "chunks/client.wasm.p04",
+   "chunks/client.wasm.p05",
+   "chunks/client.wasm.p06",
+   "chunks/client.wasm.p07",
+   "chunks/client.wasm.p08",
+   "chunks/client.wasm.p09"
+  ],
+  "size": 9835691,
+  "sha256": "f31154e1d80bee060f854ca82688059a4068963c2fce4f3dbf5b1674a306e218"
+ },
+ "world/world.data": {
+  "parts": [
+   "chunks/world_world.data.p00",
+   "chunks/world_world.data.p01",
+   "chunks/world_world.data.p02",
+   "chunks/world_world.data.p03",
+   "chunks/world_world.data.p04",
+   "chunks/world_world.data.p05",
+   "chunks/world_world.data.p06",
+   "chunks/world_world.data.p07",
+   "chunks/world_world.data.p08",
+   "chunks/world_world.data.p09",
+   "chunks/world_world.data.p10",
+   "chunks/world_world.data.p11",
+   "chunks/world_world.data.p12",
+   "chunks/world_world.data.p13"
+  ],
+  "size": 14204437,
+  "sha256": "efe22a01453f561d2679e46fb67f04f2b39ee355fad1027ef36d1c9e4314e04e"
+ },
+ "world/world.wasm": {
+  "parts": [
+   "chunks/world_world.wasm.p00",
+   "chunks/world_world.wasm.p01",
+   "chunks/world_world.wasm.p02"
+  ],
+  "size": 2274061,
+  "sha256": "7aff5e80227e3dcfa702c843446cccc8d7fb6d7b24b668a14a68a82602ca6f59"
+ }
+}
