@@ -216,26 +216,41 @@
 
   async function start() {
     let policy = window.__worldPolicy;
+    let proxied = false;
     try {
       const r = await fetch('/world/accounts/policy', { cache: 'no-store' });
-      if (r.ok) {
+      if (r.ok && (r.headers.get('content-type') || '').includes('application/json')) {
         const p = await r.json();
         if (typeof p.allowGuests === 'boolean') {
           policy = Object.freeze({ ...p });
           window.__worldPolicy = policy;
+          proxied = true;
         }
       }
     } catch { /* 静态站直开时无代理,继续展示客户端界面 */ }
+    if (!proxied) {
+      status('当前为静态页面，无法直连在线服务器；需通过 Cloudflare Worker 同源代理访问');
+    }
     const token = (() => { try { return localStorage.getItem('cp6_player_id'); } catch { return null; } })();
-    if (policy && !policy.allowGuests && !isValidToken(token)) {
-      // 同源 Worker 下 /register 由代理提供注册页;GitHub Pages 直开时保持登录界面
+    if (proxied && isValidToken(token)) {
       try {
-        const check = await fetch('/register', { method: 'GET' });
-        if (check.ok && (check.headers.get('content-type') || '').includes('text/html')) {
+        const v = await fetch('/world/accounts/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token }),
+          cache: 'no-store',
+        });
+        if (v.status === 401) {
+          status('在线账号令牌已失效，请重新登录');
           location.replace('/register');
           return;
         }
-      } catch { /* 忽略 */ }
+      } catch { /* 网络波动时交由世界连接重试 */ }
+    }
+    if (proxied && policy && !policy.allowGuests && !isValidToken(token)) {
+      // 同源 Worker 下 /register 由代理提供注册页
+      location.replace('/register');
+      return;
     }
     loadClient();
   }
